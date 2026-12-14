@@ -28,14 +28,18 @@ Not validated: in game. Poison and other damage over time do not pass through `0
 traced). Whether missile hits pass the missile or its owner as the attacker is not traced; both are handled.
 
 ## TCP/IP guest meter
-On Loader 1.4.0-beta, the optional NetworkService channel has a one-byte poll and a fixed three-counter reply. Polls
-carry no unit or meter ID. The host resolves its sender with GetPeerPlayer, then uses a native command observer's
-sender handle during the callback to bind that peer to its server client ID. A peer's binding is checked against
-the live unit on each reply. No command is wrapped, replaced, or sent by the plugin. A patched client cannot choose
-another player's ledger by changing a payload field. The host's own meter is never fed by a guest.
 
-The native readings are the same guarded pattern families as PD2R's Loader 1.4 cache: GameKey at
-\`0x4061e0\`, GameById at \`0x4062f0\`, and ClientUnit at \`0x484c90\`, with game ID \`+0x08\`, server-client list
-\`+0x138\`, and next-client link \`+0x628\`. They are used on the authoritative game thread; if any signature is
-missing or ambiguous, or if the network/observer services are unavailable, the solo and host meter remain local.
-The shorter cached ClientUnit prologue had seven matches in the loader dump; the signature includes the next branch.
+The optional Loader 1.4.0-beta channel has a fixed one-byte poll and a three-counter reply. A poll carries no player
+or meter ID. On the authoritative game thread, `getPeerPlayer` resolves the sender; the Inventory service enumerates
+its equipment or inventory. A witnessed item's native owning inventory must match exactly one live server player.
+This uses the same inventory witness as PD2R's Buff HUD (`CheckOwner`, `blood_aura.cpp`), not the 1.4.1-only command
+observer field or any wrapper. The Loader player handle is used only inside the game-thread task. A missing witness
+(including a completely empty inventory and no equipment), ambiguity, or stale player does not produce a reply;
+the host and solo meters are unaffected. A guest only displays its own totals. A first sample establishes a baseline;
+no old damage is replayed when the channel reconnects.
+
+| Address | Contract | Evidence / guard |
+|---|---|---|
+| `0x4061e0`, `0x4062f0` | GameKey and GameById | Same Loader 1.4 cache patterns; require one match each and check returned game ID at `+0x08`. |
+| `0x484c90` | ClientUnit | Client list `game+0x138`, next `client+0x628`; require one signature match. Shorter prologue matched seven routines; the signature includes the branch that distinguishes ClientUnit. |
+| `0x34a360` | UnitInventory | Loader 1.4 cache pattern; require one match. Must equal the owning inventory read from witnessed item's data `+0xa0`; check the native item's type and ID. |

@@ -174,6 +174,7 @@ void __cdecl OnGameplayEvent(const D2RL::PluginContext*, const D2RL::Lifecycle::
 		g_localPlayer = event->playerId;
 		if (g_acceptedSession == event->sessionGeneration) return;
 		g_previous = {};
+		g_guestPrimed = false;
 		g_acceptedSession = event->sessionGeneration;
 		g_session = g_acceptedSession;
 		g_isRemote = false;
@@ -195,7 +196,7 @@ void CreditDamage(uint32_t playerId, int64_t life) noexcept {
 		g_pending += life * 256;
 		++g_credits;
 	} else if (g_channel && playerId != dps::NoPlayer) {
-		AddRemote(HostPlayer(net::InvalidClientCommandClientId, playerId), static_cast<uint64_t>(life * 256), true);
+		AddRemote(HostPlayer(HostGame(), playerId), static_cast<uint64_t>(life * 256), true);
 	}
 }
 
@@ -297,15 +298,19 @@ void __cdecl UiTask(const D2RL::PluginContext*, void*) noexcept {
 	g_taskQueued = false;
 	++g_tick;
 	PollRemote();
+	const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 	static uint64_t windowSession = 0;
+	static int64_t fraction = 0;
 	const auto session = g_session.load();
 	if (windowSession != session) {
 		windowSession = session;
 		*g_window = dps::Window(g_settings.windowSeconds);
+		fraction = 0;
 	}
-	const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-	const int64_t whole = g_pending.load() / 256;  // keep the fraction for the next frame
-	g_pending -= whole * 256;
+	const int64_t pending = g_pending.exchange(0);
+	const int64_t tail = pending % 256 + fraction;
+	const int64_t whole = pending / 256 + tail / 256;
+	fraction = tail % 256;
 	g_window->Add(now, whole);
 	const double perSecond = g_window->PerSecond(now);
 	g_lastDps = static_cast<int64_t>(perSecond);
@@ -479,7 +484,6 @@ auto InstallCounter(const D2RL::PluginContext* context, char* report, size_t siz
 void UninstallCounter() noexcept {
 	g_feedOn = false;
 	if (g_channel) (void)g_network->unregisterChannel(g_context, g_channel);
-	if (g_observer) (void)g_network->unobserveClientCommands(g_context, g_observer);
 	if (g_overlay != nullptr && g_callback != D2RL::Overlay::InvalidCallbackHandle) {
 		(void)g_overlay->unregisterFrameCallback(g_context, g_callback);
 		g_callback = D2RL::Overlay::InvalidCallbackHandle;

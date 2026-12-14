@@ -61,18 +61,15 @@
       ]
     },
     "dps-counter": {
-      "version": "1.0.1",
+      "version": "1.1.0",
       "validation": [
-        "The 1.0.1 fix (SetText found past its entry, so another plugin's hook on it does not turn the counter off) was checked by code review, a clean build and a byte scan of the build 93847 dump: one match, at the same function. Not tested in game; the in-game checks below were made on 1.0.0.",
-        "Clean x64 Release build with MSVC on GitHub Actions; the host tests of its logic pass.",
-        "Tested in game on Diablo II: Resurrected 3.3.0 build 93847 with D2RLoader 1.3.1, in a test slot in Hell with level 95 characters: melee and spell damage shown above the life globe, the text disappears after the window, an immune monster counts nothing, the counter survives leaving and rejoining a game, and enabled = false shows nothing and installs no hook. Version 1.0.0 differs from the tested build only in its version number."
+        "x64 Release build and host unit tests for damage filtering, owner resolution and snapshot arithmetic.",
+        "D2R 3.4.0 and pinned D2RLoader 1.4.0-beta: both local LAN clients loaded the candidate, and the guest received its authenticated sample from the host. Host-only combat registered five hits on the host and zero hits on the guest."
       ],
       "limits": [
-        "Hooks the game's damage function, found by byte signature; if the signature is not found the counter turns itself off. Tested on D2R 3.3; on other game builds it may still crash, and any crash is logged to the plugin's log.",
-        "Counts only in games you host; in a joined TCP/IP game it reads 0. In a hosted game with other players it counts the whole party's damage.",
-        "Poison and other damage over time are not counted; a killing blow counts in full. Minions and hirelings are not counted.",
-        "Misses with low attack rating were not tested in game; only landed hits are meant to count.",
-        "Only tested at 1920x1080; other resolutions, the controller HUD and Steam were not checked."
+        "Counts damage to monsters only; damaging other players is not counted. Poison and other damage over time that bypass the damage hook are not tracked.",
+        "A joined guest needs a compatible DPS Counter host and at least one equipped or carried item so the host can identify the character. Unsupported Loader services or ambiguous signatures leave only the solo and host meter.",
+        "Compatible mods can credit separately applied damage via dps-counter.credit.v1. Open Wounds and Crushing Blow are not independently detected by the companion."
       ]
     },
     "left-click-auras": {
