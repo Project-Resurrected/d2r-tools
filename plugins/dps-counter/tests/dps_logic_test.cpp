@@ -42,6 +42,31 @@ int main() {
 	std::memcpy(record + 0x134, &heal, sizeof(heal));
 	assert(DamageTaken(record) == 0);
 
+	// Who a hit counts for (PD2's owner walk): units here are {type, id, owner}.
+	struct U {
+		uint32_t type;
+		uint32_t id;
+		U* owner;
+	};
+	const auto typeOf = [](U* u) { return u->type; };
+	const auto ownerOf = [](U* u) { return u->owner; };
+	U me {UnitPlayer, 7, nullptr}, guest {UnitPlayer, 9, nullptr};
+	U merc {UnitMonster, 100, &me}, skeleton {UnitMonster, 101, &me}, guestMerc {UnitMonster, 102, &guest};
+	U minion {UnitMonster, 103, &skeleton};  // a summon's own minion
+	U arrow {UnitMissile, 200, &merc}, mageBolt {UnitMissile, 201, &skeleton}, myBolt {UnitMissile, 202, &me};
+	U wild {UnitMonster, 300, nullptr}, wildBolt {UnitMissile, 301, &wild};
+	U deep {UnitMissile, 400, &minion};  // three owners up: past PD2's walk
+	U item {4, 500, &me};
+	for (U* u : {&me, &merc, &skeleton, &minion, &arrow, &mageBolt, &myBolt}) {
+		assert(OwningPlayer(u, typeOf, ownerOf) == &me);
+	}
+	assert(OwningPlayer(&guestMerc, typeOf, ownerOf) == &guest);
+	for (U* u : {&wild, &wildBolt, &deep, &item, static_cast<U*>(nullptr)}) {
+		assert(OwningPlayer(u, typeOf, ownerOf) == nullptr);
+	}
+	assert(CountsFor(7, 7) && !CountsFor(9, 7));  // a guest's damage never shows on the host's meter
+	assert(!CountsFor(7, NoPlayer) && !CountsFor(NoPlayer, NoPlayer));  // no game: nothing counts
+
 	char text[32];
 	FormatDps(0.4, text, sizeof(text));
 	assert(text[0] == '\0');

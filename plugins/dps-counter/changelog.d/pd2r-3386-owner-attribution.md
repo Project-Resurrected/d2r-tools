@@ -1,0 +1,1 @@
+- Your hireling's and minions' damage counts as yours, and other players' damage no longer counts on your meter.
