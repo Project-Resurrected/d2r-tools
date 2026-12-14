@@ -2,6 +2,7 @@
 #include "dps_logic.h"
 
 #include <cassert>
+#include <initializer_list>
 #include <cmath>
 #include <cstring>
 
@@ -56,12 +57,13 @@ int main() {
 	U arrow {UnitMissile, 200, &merc}, mageBolt {UnitMissile, 201, &skeleton}, myBolt {UnitMissile, 202, &me};
 	U wild {UnitMonster, 300, nullptr}, wildBolt {UnitMissile, 301, &wild};
 	U deep {UnitMissile, 400, &minion};  // three owners up: past PD2's walk
+	U nested {UnitMissile, 401, &myBolt};  // a missile's missile: PD2 walks on only from a monster
 	U item {4, 500, &me};
 	for (U* u : {&me, &merc, &skeleton, &minion, &arrow, &mageBolt, &myBolt}) {
 		assert(OwningPlayer(u, typeOf, ownerOf) == &me);
 	}
 	assert(OwningPlayer(&guestMerc, typeOf, ownerOf) == &guest);
-	for (U* u : {&wild, &wildBolt, &deep, &item, static_cast<U*>(nullptr)}) {
+	for (U* u : {&wild, &wildBolt, &deep, &nested, &item, static_cast<U*>(nullptr)}) {
 		assert(OwningPlayer(u, typeOf, ownerOf) == nullptr);
 	}
 	assert(CountsFor(7, 7) && !CountsFor(9, 7));  // a guest's damage never shows on the host's meter

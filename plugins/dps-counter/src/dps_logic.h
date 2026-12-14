@@ -164,9 +164,9 @@ inline auto DamageTaken(const uint8_t* damage) noexcept -> int64_t {
 constexpr uint32_t UnitPlayer = 0, UnitMonster = 1, UnitMissile = 3;  // u32 unit type at +0
 constexpr uint32_t NoPlayer = 0xFFFFFFFFu;
 
-// PD2's owner walk (ProjectDiablo.dll 0x10374a60 (unit, 1)): a player is itself; a monster's or missile's owner, then
-// that owner's owner, so a hireling, a summon, their missiles and a summon's minion all reach their player. `typeOf(u)`
-// gives the unit type, `ownerOf(u)` the owner or nullptr. Null when no player is reached.
+// PD2's owner walk (ProjectDiablo.dll 0x10374a60 (unit, 1)): a player is itself; a monster's or missile's owner, then,
+// when that owner is a monster, its owner, so a hireling, a summon, their missiles and a summon's minion all reach their
+// player. `typeOf(u)` gives the unit type, `ownerOf(u)` the owner or nullptr. Null when no player is reached.
 template <typename Unit, typename TypeOf, typename OwnerOf>
 auto OwningPlayer(Unit* unit, TypeOf typeOf, OwnerOf ownerOf) noexcept -> Unit* {
 	for (int hop = 0; unit != nullptr; ++hop) {
@@ -174,7 +174,7 @@ auto OwningPlayer(Unit* unit, TypeOf typeOf, OwnerOf ownerOf) noexcept -> Unit* 
 		if (type == UnitPlayer) {
 			return unit;
 		}
-		if (hop == 2 || (type != UnitMonster && type != UnitMissile)) {
+		if (hop == 2 || (type != UnitMonster && (hop != 0 || type != UnitMissile))) {  // PD2 walks on only from a monster
 			return nullptr;
 		}
 		unit = ownerOf(unit);
