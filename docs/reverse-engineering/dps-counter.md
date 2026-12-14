@@ -26,3 +26,16 @@ Damage that never passes `0x44a9b0` comes in through the published `dps-counter.
 
 Not validated: in game. Poison and other damage over time do not pass through `0x44a9b0` and are not counted (not
 traced). Whether missile hits pass the missile or its owner as the attacker is not traced; both are handled.
+
+## TCP/IP guest meter
+On Loader 1.4.0-beta, the optional NetworkService channel has a one-byte poll and a fixed three-counter reply. Polls
+carry no unit or meter ID. The host resolves its sender with GetPeerPlayer, then uses a native command observer's
+sender handle during the callback to bind that peer to its server client ID. A peer's binding is checked against
+the live unit on each reply. No command is wrapped, replaced, or sent by the plugin. A patched client cannot choose
+another player's ledger by changing a payload field. The host's own meter is never fed by a guest.
+
+The native readings are the same guarded pattern families as PD2R's Loader 1.4 cache: GameKey at
+\`0x4061e0\`, GameById at \`0x4062f0\`, and ClientUnit at \`0x484c90\`, with game ID \`+0x08\`, server-client list
+\`+0x138\`, and next-client link \`+0x628\`. They are used on the authoritative game thread; if any signature is
+missing or ambiguous, or if the network/observer services are unavailable, the solo and host meter remain local.
+The shorter cached ClientUnit prologue had seven matches in the loader dump; the signature includes the next branch.

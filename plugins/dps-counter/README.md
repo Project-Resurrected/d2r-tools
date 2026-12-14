@@ -17,7 +17,7 @@ above the life globe. MIT licensed.
 Works with or without mods. Your hireling's and your minions' damage counts as yours, missiles included; other
 players' damage never does.
 
-Limits: it counts only in games you host (single player, or a TCP/IP game you created); in a game you join it reads 0.
+In TCP/IP, install the same compatible version on the host and guest. A guest's meter appears after their first move or attack. A host without the compatible plugin can still play, but cannot feed the guest meter.
 Poison and other damage over time are not counted, unless a mod credits them through the counter's service
 (`dps-counter.credit.v1`, see `src/credit_service.h`).
 

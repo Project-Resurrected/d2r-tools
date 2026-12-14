@@ -1,5 +1,6 @@
 #undef NDEBUG  // asserts are the test, also in Release
 #include "dps_logic.h"
+#include "lan_meter.h"
 
 #include <cassert>
 #include <initializer_list>
@@ -68,6 +69,17 @@ int main() {
 	}
 	assert(CountsFor(7, 7) && !CountsFor(9, 7));  // a guest's damage never shows on the host's meter
 	assert(!CountsFor(7, NoPlayer) && !CountsFor(NoPlayer, NoPlayer));  // no game: nothing counts
+
+	lan::Totals delta {};
+	const lan::Totals first {1024, 2, 0}, next {1792, 4, 1};
+	assert(lan::Difference(first, {}, delta));
+	assert(delta.life == 1024 && delta.hits == 2 && delta.credits == 0);
+	assert(lan::Difference(next, first, delta));
+	assert(delta.life == 768 && delta.hits == 2 && delta.credits == 1);
+	assert(lan::Difference(next, next, delta));
+	assert(delta.life == 0 && delta.hits == 0 && delta.credits == 0);
+	assert(!lan::Difference(first, next, delta));  // stale reply cannot replay damage
+	assert(!lan::Difference({UINT64_MAX, 1, 1}, {}, delta));  // bad amount cannot overflow the local window
 
 	char text[32];
 	FormatDps(0.4, text, sizeof(text));

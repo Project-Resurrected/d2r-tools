@@ -7,12 +7,17 @@
 #include "credit_service.h"
 
 #include "dps_logic.h"
+#include "lan_meter.h"
+
+#include <D2RLPlugin/network.h>
 #include "log.h"
 
 #define NOMINMAX
 #include <windows.h>
 
+#include <array>
 #include <atomic>
+#include <mutex>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -119,22 +124,28 @@ auto OwnerOf(void* game, void* unit) noexcept -> void* {
 	return (type == UnitPlayer || type == UnitMonster) && id != dps::NoPlayer ? g_findUnit(game, type, id) : nullptr;
 }
 
+#include "lan_meter.inc"
+
 // PD2's meter: a hit counts for the player who owns the attacker (the attacker itself, a hireling's or a summon's
 // player), and only on that player's own meter.
-auto CountedRaw(void* game, void* attacker, void* victim) noexcept -> bool {
+auto CountedRaw(void* game, void* attacker, void* victim) noexcept -> void* {
 	if (attacker == nullptr || victim == nullptr || Type(victim) != UnitMonster) {
-		return false;
+		return nullptr;
 	}
-	void* const player = dps::OwningPlayer(attacker, Type, [game](void* unit) { return OwnerOf(game, unit); });
-	return player != nullptr && dps::CountsFor(Field<uint32_t>(player, UnitIdOffset), g_localPlayer);
+	return dps::OwningPlayer(attacker, Type, [game](void* unit) { return OwnerOf(game, unit); });
 }
 
 auto GuardedDamage(void* game, void* attacker, void* victim, const void* damage, int64_t* taken) noexcept -> bool {
 	__try {
-		if (damage == nullptr || !CountedRaw(game, attacker, victim)) {
+		if (!damage) return false;
+		auto* player = CountedRaw(game, attacker, victim);
+		if (!player) return false;
+		*taken = dps::DamageTaken(static_cast<const uint8_t*>(damage));
+		const auto id = Field<uint32_t>(player, UnitIdOffset);
+		if (!dps::CountsFor(id, g_localPlayer)) {
+			AddRemote(player, static_cast<uint64_t>(*taken), false);
 			return false;
 		}
-		*taken = dps::DamageTaken(static_cast<const uint8_t*>(damage));
 		return true;
 	} __except (EXCEPTION_EXECUTE_HANDLER) {
 		if (plog::Sample(g_faults)) {
@@ -159,17 +170,32 @@ void __cdecl OnGameplayEvent(const D2RL::PluginContext*, const D2RL::Lifecycle::
 		return;
 	}
 	if (event->kind == D2RL::Lifecycle::GameplayEventKind::LocalPlayerReady) {
+		const std::lock_guard lock(g_guestLock);
 		g_localPlayer = event->playerId;
+		if (g_acceptedSession == event->sessionGeneration) return;
+		g_previous = {};
+		g_acceptedSession = event->sessionGeneration;
+		g_session = g_acceptedSession;
+		g_isRemote = false;
+		g_pending = 0;
 	} else if (event->kind == D2RL::Lifecycle::GameplayEventKind::GameLeft) {
+		const std::lock_guard lock(g_guestLock);
 		g_localPlayer = dps::NoPlayer;
+		g_session = 0;
+		g_acceptedSession = 0;
+		g_isRemote = false;
+		g_pending = 0;
 	}
 }
 
 // The credit service (credit_service.h), on the server thread like the hook.
 void CreditDamage(uint32_t playerId, int64_t life) noexcept {
-	if (g_feedOn && life > 0 && dps::CountsFor(playerId, g_localPlayer)) {
+	if (!g_feedOn || life <= 0 || life > INT64_MAX / 256) return;
+	if (dps::CountsFor(playerId, g_localPlayer)) {
 		g_pending += life * 256;
 		++g_credits;
+	} else if (g_channel && playerId != dps::NoPlayer) {
+		AddRemote(HostPlayer(net::InvalidClientCommandClientId, playerId), static_cast<uint64_t>(life * 256), true);
 	}
 }
 
@@ -270,6 +296,13 @@ void KeepPanelOpen() noexcept {
 void __cdecl UiTask(const D2RL::PluginContext*, void*) noexcept {
 	g_taskQueued = false;
 	++g_tick;
+	PollRemote();
+	static uint64_t windowSession = 0;
+	const auto session = g_session.load();
+	if (windowSession != session) {
+		windowSession = session;
+		*g_window = dps::Window(g_settings.windowSeconds);
+	}
 	const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 	const int64_t whole = g_pending.load() / 256;  // keep the fraction for the next frame
 	g_pending -= whole * 256;
@@ -436,6 +469,7 @@ auto InstallCounter(const D2RL::PluginContext* context, char* report, size_t siz
 		return false;
 	}
 	const bool published = PublishCredit();
+	plog::Info("TCP/IP guest feed %s", RegisterLan(base) ? "available" : "unavailable; local-only");
 	std::snprintf(report, size, "on: damage apply rva 0x%llx (total at +0x%zx), window %.0f s; %s %s",
 	              static_cast<unsigned long long>(rva), dps::DamageTotalOffset, g_settings.windowSeconds,
 	              dps::CreditServiceName, published ? "published" : "FAILED (not published: no damage from other plugins)");
@@ -444,6 +478,8 @@ auto InstallCounter(const D2RL::PluginContext* context, char* report, size_t siz
 
 void UninstallCounter() noexcept {
 	g_feedOn = false;
+	if (g_channel) (void)g_network->unregisterChannel(g_context, g_channel);
+	if (g_observer) (void)g_network->unobserveClientCommands(g_context, g_observer);
 	if (g_overlay != nullptr && g_callback != D2RL::Overlay::InvalidCallbackHandle) {
 		(void)g_overlay->unregisterFrameCallback(g_context, g_callback);
 		g_callback = D2RL::Overlay::InvalidCallbackHandle;
