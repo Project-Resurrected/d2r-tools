@@ -1,7 +1,9 @@
 #undef NDEBUG  // asserts are the test, also in Release
 #include "dps_logic.h"
+#include "lan_meter.h"
 
 #include <cassert>
+#include <initializer_list>
 #include <cmath>
 #include <cstring>
 
@@ -41,6 +43,43 @@ int main() {
 	assert(DamageTaken(record) == 1234 << 8);
 	std::memcpy(record + 0x134, &heal, sizeof(heal));
 	assert(DamageTaken(record) == 0);
+
+	// Who a hit counts for (PD2's owner walk): units here are {type, id, owner}.
+	struct U {
+		uint32_t type;
+		uint32_t id;
+		U* owner;
+	};
+	const auto typeOf = [](U* u) { return u->type; };
+	const auto ownerOf = [](U* u) { return u->owner; };
+	U me {UnitPlayer, 7, nullptr}, guest {UnitPlayer, 9, nullptr};
+	U merc {UnitMonster, 100, &me}, skeleton {UnitMonster, 101, &me}, guestMerc {UnitMonster, 102, &guest};
+	U minion {UnitMonster, 103, &skeleton};  // a summon's own minion
+	U arrow {UnitMissile, 200, &merc}, mageBolt {UnitMissile, 201, &skeleton}, myBolt {UnitMissile, 202, &me};
+	U wild {UnitMonster, 300, nullptr}, wildBolt {UnitMissile, 301, &wild};
+	U deep {UnitMissile, 400, &minion};  // three owners up: past PD2's walk
+	U nested {UnitMissile, 401, &myBolt};  // a missile's missile: PD2 walks on only from a monster
+	U item {4, 500, &me};
+	for (U* u : {&me, &merc, &skeleton, &minion, &arrow, &mageBolt, &myBolt}) {
+		assert(OwningPlayer(u, typeOf, ownerOf) == &me);
+	}
+	assert(OwningPlayer(&guestMerc, typeOf, ownerOf) == &guest);
+	for (U* u : {&wild, &wildBolt, &deep, &nested, &item, static_cast<U*>(nullptr)}) {
+		assert(OwningPlayer(u, typeOf, ownerOf) == nullptr);
+	}
+	assert(CountsFor(7, 7) && !CountsFor(9, 7));  // a guest's damage never shows on the host's meter
+	assert(!CountsFor(7, NoPlayer) && !CountsFor(NoPlayer, NoPlayer));  // no game: nothing counts
+
+	lan::Totals delta {};
+	const lan::Totals first {1024, 2, 0}, next {1792, 4, 1};
+	assert(lan::Difference(first, {}, delta));
+	assert(delta.life == 1024 && delta.hits == 2 && delta.credits == 0);
+	assert(lan::Difference(next, first, delta));
+	assert(delta.life == 768 && delta.hits == 2 && delta.credits == 1);
+	assert(lan::Difference(next, next, delta));
+	assert(delta.life == 0 && delta.hits == 0 && delta.credits == 0);
+	assert(!lan::Difference(first, next, delta));  // stale reply cannot replay damage
+	assert(!lan::Difference({UINT64_MAX, 1, 1}, {}, delta));  // bad amount cannot overflow the local window
 
 	char text[32];
 	FormatDps(0.4, text, sizeof(text));

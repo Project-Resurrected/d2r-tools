@@ -12,7 +12,7 @@
 namespace {
 
 constexpr const char* PluginName = "dps-counter";
-constexpr const char* PluginVersion = "1.0.1";  // PluginInfo::version too; CHANGELOG.md
+constexpr const char* PluginVersion = "1.1.0";  // PluginInfo::version too; CHANGELOG.md
 
 const D2RL::PluginContext* g_context = nullptr;
 

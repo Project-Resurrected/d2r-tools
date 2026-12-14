@@ -159,6 +159,34 @@ inline auto DamageTaken(const uint8_t* damage) noexcept -> int64_t {
 	return total > 0 ? total : 0;
 }
 
+// --- Who a hit counts for: PD2's meter (docs/reverse-engineering/dps-counter.md) ---------------------------------------
+
+constexpr uint32_t UnitPlayer = 0, UnitMonster = 1, UnitMissile = 3;  // u32 unit type at +0
+constexpr uint32_t NoPlayer = 0xFFFFFFFFu;
+
+// PD2's owner walk (ProjectDiablo.dll 0x10374a60 (unit, 1)): a player is itself; a monster's or missile's owner, then,
+// when that owner is a monster, its owner, so a hireling, a summon, their missiles and a summon's minion all reach their
+// player. `typeOf(u)` gives the unit type, `ownerOf(u)` the owner or nullptr. Null when no player is reached.
+template <typename Unit, typename TypeOf, typename OwnerOf>
+auto OwningPlayer(Unit* unit, TypeOf typeOf, OwnerOf ownerOf) noexcept -> Unit* {
+	for (int hop = 0; unit != nullptr; ++hop) {
+		const uint32_t type = typeOf(unit);
+		if (type == UnitPlayer) {
+			return unit;
+		}
+		if (hop == 2 || (type != UnitMonster && (hop != 0 || type != UnitMissile))) {  // PD2 walks on only from a monster
+			return nullptr;
+		}
+		unit = ownerOf(unit);
+	}
+	return nullptr;
+}
+
+// PD2 credits each player's own meter only: here the one player whose meter this machine shows.
+inline auto CountsFor(uint32_t playerId, uint32_t localPlayer) noexcept -> bool {
+	return localPlayer != NoPlayer && playerId == localPlayer;
+}
+
 // "12,345"; "" for zero.
 inline void FormatDps(double perSecond, char* out, size_t size) noexcept {
 	const auto value = static_cast<int64_t>(perSecond + 0.5);
