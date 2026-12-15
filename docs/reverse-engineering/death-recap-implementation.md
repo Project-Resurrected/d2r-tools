@@ -148,7 +148,7 @@ Live validation was on 3.4 only; see the plugin TESTING.md for exact scenarios, 
 
 ## Companion-owned entry points
 
-On the 0x6ab3782c memory-layout image, the melee caller at 0x44b3fa and missile caller at 0x4630ac both call HitEvents (0x44ce80). Their fourth arguments are 0 and 1 respectively and the fifth argument is the damage block at caller stack offset 0x20. A live unmatched projectile debit returned through 0x44d098 and 0x4630b1. The direct fatal mode call at 0x44af4a targets 0x42d020. These are evidence addresses only.
+On the 0x6ab3782c memory-layout image, the melee caller at 0x44b3fa, area caller at 0x436f95 and missile caller at 0x4630ac call HitEvents (0x44ce80). Their fourth arguments are 0, 1 and 1 respectively and the fifth argument is the damage block at caller stack offset 0x20. A live unmatched projectile debit returned through 0x44d098 and 0x4630b1. The direct fatal mode call at 0x44af4a targets 0x42d020. These are evidence addresses only.
 
 When an entry hook is unavailable, the plugin uses independent caller signatures. The dump checker proves unique matches, instruction boundaries and the direct call targets. Each target is also identified from the untouched body after its 17-byte entry. MutationService must accept the exact original call bytes. The wrapper calls the original destination, including any existing entry owner, once. No other caller is assumed covered. Heal stays unavailable if its entry is occupied. The SDK has no general authoritative incoming-hit or player death listener.
 

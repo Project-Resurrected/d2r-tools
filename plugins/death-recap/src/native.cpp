@@ -235,7 +235,8 @@ template<class Fn> bool Call(const Signature& s, void* replacement, Fn& original
 	const auto* call = start ? start + s.callOffset : nullptr;
 	const auto* target = Target(call);
 	if (!target || !Executable(context->exeBase, target) || target != expectedTarget || (std::is_same_v<Fn, WriteFn> && (target[0] != 0xff || target[1] != 0x25)) || !relays) {
-		plog::Warn("%s off: signature/target guard failed", s.name); return false;
+		plog::Warn("%s off: %s", s.name, !start ? "missing or ambiguous caller" : target != expectedTarget ? "different call target" : "target or relay guard failed");
+		return false;
 	}
 	auto* relay = relays + relayCount++ * 16;
 	relay[0] = 0xff; relay[1] = 0x25; std::memset(relay + 2, 0, 4); std::memcpy(relay + 6, &replacement, 8);
@@ -296,6 +297,7 @@ bool Install(const D2RL::PluginContext* ctx) noexcept {
 		// guarded callers and call through the existing entry exactly once.
 		const auto* entry = body - Hit.entrySize;
 		if (Call(MeleeHit, reinterpret_cast<void*>(HitHook), hitOriginal, entry)) parts |= 256;
+		if (Call(AreaHit, reinterpret_cast<void*>(HitHook), hitOriginal, entry)) parts |= 2048;
 		if (Call(MissileHit, reinterpret_cast<void*>(HitHook), hitOriginal, entry)) parts |= 512;
 	}
 	if (Hook(Effects, reinterpret_cast<void*>(EffectsHook), reinterpret_cast<void**>(&effectsOriginal))) parts |= 64;

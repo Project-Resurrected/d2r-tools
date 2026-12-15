@@ -26,7 +26,7 @@ def verify(path):
             sections.append((rva, data[rva:rva + size]))
     source = (Path(__file__).parent.parent / 'src/signatures.h').read_text()
     entries = re.findall(r'Signature (\w+) \{"[^"]+", "([^"]+)", (\d+), (\d+)\}', source)
-    assert len(entries) == 11
+    assert len(entries) == 12
     witnesses = re.findall(r'const char\s*\*\s*(\w+Sig)\s*=\s*"([^"]+)"', source)
     assert len(witnesses) == 14, 'every auxiliary UI/capture witness must be checked'
     witness_rvas = {'ModeBodySig': 0x42d031, 'HitBodySig': 0x44ce91, 'GetterSig': 0x2f5020, 'SetterSig': 0x2f7d10, 'AdderSig': 0x2f34f0,
@@ -39,7 +39,7 @@ def verify(path):
         if name == 'ImageClipSig':
             assert struct.unpack_from('<i', data, matches[0] + 3)[0] == 0xac
         print(f'{name}: unique 0x{matches[0]:x}')
-    expected = {'FatalMode': (0x44af4a, 0x42d020),
+    expected = {'AreaHit': (0x436f95, 0x44ce80), 'FatalMode': (0x44af4a, 0x42d020),
                 'MeleeHit': (0x44b3fa, 0x44ce80), 'MissileHit': (0x4630ac, 0x44ce80),
                 'LifeDebit': (0x44d093, 0x2f7d10), 'ManaDebit': (0x44d0c9, 0x2f7d10),
                 'LifeRegen': (0x42e6d1, 0x2f7d10), 'ManaRegen': (0x42e540, 0x2f34f0)}
@@ -58,7 +58,7 @@ def verify(path):
             assert data[call] == 0xe8
             target = call + 5 + struct.unpack_from('<i', data, call + 1)[0]
             assert (call, target) == expected[name], (name, hex(call), hex(target))
-            if name in ('MeleeHit', 'MissileHit', 'FatalMode'):
+            if name in ('AreaHit', 'MeleeHit', 'MissileHit', 'FatalMode'):
                 assert target + 17 == witness_rvas['ModeBodySig' if name == 'FatalMode' else 'HitBodySig']
                 assert sum(i.size for i in md.disasm(data[address:call], address)) == int(call_offset)
             else:
