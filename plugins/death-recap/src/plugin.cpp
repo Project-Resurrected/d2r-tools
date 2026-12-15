@@ -6,6 +6,8 @@
 #include "settings.h"
 #include "names.h"
 #include "controller.h"
+#include "keyboard.h"
+#include <utility>
 #include "preview.h"
 #include <condition_variable>
 #include <mutex>
@@ -96,8 +98,12 @@ struct Storage {
 		}
 	}
 };
+// The SDK drops waiting tasks on unload. A UI task already running can
+// still reach ScheduleSave after its initial stopping check.
+std::mutex storageLifetime;
 Storage* storage = nullptr;
 void ScheduleSave(bool exportOnly = false) {
+	std::lock_guard owner(storageLifetime);
 	if (!storage) return;
 	std::lock_guard lock(storage->mutex);
 	if (exportOnly) {
@@ -264,23 +270,17 @@ bool Register() noexcept {
 	if (overlay->registerFrameCallback(context, &clock, &clockHandle) != D2RL::Overlay::Result::Success) return false;
 	const D2RL::InputService* input = nullptr;
 	if (context->QueryService(&input) == D2RL::ServiceQueryResult::Success && D2RL::HasInputServiceField(input, D2RL::InputServiceRequiredSize)) {
-		constexpr const char *ids[]{"reopen", "section-up", "section-down", "details-up", "details-down", "expand", "scroll-up", "scroll-down"};
-		constexpr const char *labels[]{"Toggle latest death recap", "Previous recap section", "Next recap section", "Previous detail page",
-									   "Next detail page",			"Expand recap section",	  "Scroll recap up",	"Scroll recap down"};
-		constexpr D2RL::Input::Key keys[]{D2RL::Input::Key::F8,		  D2RL::Input::Key::W,	   D2RL::Input::Key::S,	   D2RL::Input::Key::PageUp,
-										  D2RL::Input::Key::PageDown, D2RL::Input::Key::Enter, D2RL::Input::Key::Home, D2RL::Input::Key::End};
-		constexpr uintptr_t commands[]{1, 2, 3, 4, 5, 11, 12, 13};
-		for (uintptr_t i = 0; i < 8; ++i) {
+		for (const auto& key : recap::KeyboardActions) {
 			D2RL::Input::ActionRegistration r{};
 			r.structSize = sizeof(r);
-			r.logicalId = ids[i];
-			r.displayName = labels[i];
+			r.logicalId = key.id;
+			r.displayName = key.label;
 			r.category = "Death Recap";
-			r.defaultPrimary.key = keys[i];
+			r.defaultPrimary = key.primary;
 			r.callback = OnAction;
-			r.userData = reinterpret_cast<void *>(commands[i]);
+			r.userData = reinterpret_cast<void *>(key.command);
 			D2RL::Input::ActionHandle h = 0;
-			if (input->registerAction(context, &r, &h) != D2RL::Input::Result::Success) plog::Warn("input action %s unavailable", ids[i]);
+			if (input->registerAction(context, &r, &h) != D2RL::Input::Result::Success) plog::Warn("input action %s unavailable", key.id);
 		}
 	}
 	return true;
@@ -289,8 +289,12 @@ void Cleanup() noexcept {
 	stopping = true; recap::native::Stop();
 	recap::panel::Stop();
 	if (overlay && clockHandle) (void)overlay->unregisterFrameCallback(context, clockHandle);
-	delete storage;
-	storage = nullptr;
+	Storage* retired;
+	{
+		std::lock_guard owner(storageLifetime);
+		retired = std::exchange(storage, nullptr);
+	}
+	delete retired; // Drain and join without holding either mutex.
 	crash_guard::Remove();
 }
 }

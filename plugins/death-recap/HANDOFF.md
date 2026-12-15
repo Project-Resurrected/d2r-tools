@@ -4,7 +4,7 @@ Read [player controls and attribution](README.md), [testing](TESTING.md),
 [implementation evidence](../../docs/reverse-engineering/death-recap-implementation.md)
 and [verified contracts](../../docs/reverse-engineering/death-recap-static.md).
 The death screen starts with a chart button beside Continue. Opening is always manual.
-Keep the game in control of resurrection. The living panel is available through F8.
+Keep the game in control of resurrection. The living panel is available through Ctrl+F8.
 
 ## Outstanding coverage
 

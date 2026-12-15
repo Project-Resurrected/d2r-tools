@@ -1,6 +1,8 @@
 // Execute the production adapters against fake units and original functions.
 // No engine image, live process, game install, or code mutation is involved.
 #include "../src/native.cpp"
+#include "../src/keyboard.h"
+#include <string_view>
 #include <iostream>
 #include <cstdlib>
 #include <thread>
@@ -83,6 +85,13 @@ void MutationTests() {
 	context = nullptr; mutations = nullptr;
 }
 int main() {
+	const auto& reopen = KeyboardActions[0];
+	CHECK(std::string_view(reopen.id) == "reopen" && reopen.command == 1);
+	CHECK(reopen.primary.key == D2RL::Input::Key::F8 && reopen.primary.modifier == D2RL::Input::Modifier::Control);
+	for (const auto& key : KeyboardActions) {
+		CHECK(key.primary.key != D2RL::Input::Key::F8 || key.primary.modifier != D2RL::Input::Modifier::None);
+		if (key.command != 1) CHECK(key.primary.modifier == D2RL::Input::Modifier::None);
+	}
 	recap::native::stat = FakeStat; lifeWrite = manaWrite = regenLifeWrite = regenManaWrite = FakeWrite;
 	healOriginal = FakeHeal; modeOriginal = FakeMode; effectsOriginal = FakeEffects; hitOriginal = FakeHit;
 	Reset();

@@ -19,6 +19,7 @@ can discard a pending write when the loader skips unload.
 
 Use an isolated offline game on D2R 3.4 with D2RLoader 1.4.0-beta and the normal
 PD2R companions. Record the actual hook status and companion startup logs.
+Load the diagnostic after gameplay plugins to avoid taking exclusive hooks.
 Compare Exit Diablo II and harness stop with and without the plugin. Record
 both process exit codes, check for forced stops and inspect fresh dumps.
 Keep screenshots and exports private. The PR records results by tested head.
@@ -28,7 +29,11 @@ Keep screenshots and exports private. The PR records results by tested head.
    summary stays hidden. Open, inspect a source and damage type, hide and reopen.
    At 1920x1080 verify the entire legend above the belt. Escape should perform
    native Continue while dead. Check that resurrection leaves the panel closed.
-2. Open the living panel with F8 and dismiss with Escape. Save and exit, then
+2. After revival in keyboard mode, check that plain F8 leaves the recap closed
+   with Controller QoL using its aim toggle. Press Ctrl+F8, check the latest
+   report and dismiss with Escape. Use a keyboard chord that delivers both the
+   modifier state and key messages. Keep the original bindings file unchanged.
+   For a saved override, verify the key assigned in Controls. Save and exit, then
    enter a second game. Release mouse automation before enabling the harness pad.
    Verify XInput counters and actual on-screen response. Use RB to show, up/down
    for sources, left/right for elements, LB to hide and native Start to continue.
@@ -46,5 +51,5 @@ Verify layering and controls in the game. No extracted art is distributed.
 ## Synthetic preview
 
 `death-recap preview` opens a labeled fixture without changing game resources,
-the death latch or saved history. F8 returns to real history. A preview cannot
+the death latch or saved history. Ctrl+F8 returns to real history. A preview cannot
 verify capture, resurrection or input at death.

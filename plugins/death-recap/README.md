@@ -4,7 +4,7 @@ An unreleased D2RLoader plugin that records measured health and mana changes bef
 
 ## At death
 
-Select the chart button beside Continue or press RB to show Death Summary. Select the chart again, use the red X or press LB to hide it. D2R retains its own Continue action. Neither death nor resurrection opens the summary automatically. Older `auto_open` settings are ignored. After revival use F8 for the full timeline, defenses and attacker pages.
+Select the chart button beside Continue or press RB to show Death Summary. Select the chart again, use the red X or press LB to hide it. D2R retains its own Continue action. Neither death nor resurrection opens the summary automatically. Older `auto_open` settings are ignored. After revival use Ctrl+F8 for the full timeline, defenses and attacker pages.
 
 The six rows show observed damage components. When the heading reads **After Effects**, the window includes independent damage calculations. A calculation can occur without a life debit. The ring still counts only observed life lost. Hover one to compare recorded values before and after effects. Missing stages, mitigation and damage over time stay unknown. The ring groups measured life loss by attacker, including an unknown group. Hover its sectors or use D-pad up/down to inspect sources. Small sectors can be easier to select using the pad. Life debits count observed positive losses, which can include several writes per attack. State IDs do not distinguish buffs from debuffs.
 
@@ -26,7 +26,7 @@ Joined clients have no authoritative game thread. They can produce clearly label
 
 ## Installation
 
-Development build only: copy the built `death-recap.dll` into an isolated install's `d2rloader/plugins/` directory. The plugin supplies its own panel resources and works globally without mod layouts. Do not distribute this alpha as a validated release.
+Use an isolated install for this alpha. Load Death Recap **after gameplay plugins** so those plugins get first choice of exclusive hooks. With PD2R, place `death-recap.dll` alongside the mod's companions in the mod's `d2rloader/plugins/` directory and check startup order and hook status. A game-wide copy can load too early. Remove duplicate copies. The recap supplies its own panel resources.
 
 Build from the repository root against its pinned SDK:
 
@@ -38,7 +38,7 @@ powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Plugin death-recap -Te
 
 | Input | Action |
 |---|---|
-| F8 | Show or hide the summary while dead, otherwise toggle the latest full recap |
+| Ctrl+F8 | Show or hide the summary while dead, otherwise toggle the latest full recap |
 | Controller RB / LB while dead | Show / hide summary |
 | Controller D-pad up / down while dead | Cycle through sources and the combined breakdown |
 | Controller D-pad left / right while dead | Cycle through damage type tooltips |
@@ -54,7 +54,9 @@ powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Plugin death-recap -Te
 | Controller LB / RB | Previous / next detail page |
 | Controller B | Dismiss |
 
-Keyboard actions are rebindable in the loader. Controller summary controls work directly at death. The pinned SDK only supports switcher entries paired with inventory, so the plugin leaves that route available to inventory plugins. The remaining controller controls above apply to the full recap opened with F8.
+To change the shortcut, open **Options > Controls** and find **Death Recap > Toggle latest death recap**. Existing installations keep saved bindings. If the action still shows F8 or is unbound, assign Ctrl+F8 or another unused shortcut to that action. Leave Controller QoL's aim toggle on F8. Avoid resetting all controls.
+
+Keyboard actions are rebindable in the loader. Controller summary controls work directly at death. The pinned SDK only supports switcher entries paired with inventory, so the plugin leaves that route available to inventory plugins. The remaining controller controls above apply to the full recap opened with Ctrl+F8.
 
 ## Configuration
 
@@ -74,7 +76,7 @@ Always interpret totals as measured subtotals. Regeneration commits can combine 
 
 Source names are copied from active compiled tables and SDK localization; unavailable numeric localization uses the active `monstats:<Id>` key. Persisted names are owned by the report and do not change with the active mod. State capture is bounded and shows truncation. A lost feed event leaves a sequence gap; a saturated death marker is retried. Nested mutations are not added twice.
 
-Windows x64 DLL build and four host test executables pass with the installed VS2019/MSVC 19.29 toolchain. The dump checker passes all 26 capture/UI/context witnesses. VS2022 is unavailable on this machine. Native UI checks include synthetic multi-element/healing reports and actual deaths, captured level/area context, repeated reports, dismissal, reopening, expansion, paging and resurrection. Validation details and remaining platform/input gaps are in [TESTING.md](TESTING.md).
+Windows x64 DLL build and five host test executables (six cases) pass with the installed VS2019/MSVC 19.29 toolchain. The dump checker passes all 26 capture/UI/context witnesses. VS2022 is unavailable on this machine. Native UI checks include synthetic multi-element/healing reports and actual deaths, captured level/area context, repeated reports, dismissal, reopening, expansion, paging and resurrection. Validation details and remaining platform/input gaps are in [TESTING.md](TESTING.md).
 
 See [native implementation evidence](../../docs/reverse-engineering/death-recap-implementation.md), [static contracts](../../docs/reverse-engineering/death-recap-static.md), and [handoff](HANDOFF.md) for remaining acceptance work.
 
