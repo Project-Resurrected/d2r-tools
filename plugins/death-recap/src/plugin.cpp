@@ -6,9 +6,7 @@
 #include "settings.h"
 #include "names.h"
 #include "controller.h"
-#include "keyboard.h"
 #include <utility>
-#include "preview.h"
 #include <condition_variable>
 #include <mutex>
 #include <thread>
@@ -28,21 +26,27 @@ const D2RL::OverlayService* overlay;
 D2RL::Overlay::CallbackHandle clockHandle = 0;
 recap::Settings settings;
 recap::Reports history;
-recap::Reports previewHistory;
-bool previewActive = false;
 recap::Rolling<4096> rolling;
 uint64_t lifeToken = UINT32_MAX, consumerToken = 0, clientSequence = 0;
 uint64_t reportedToken = 0;
 uint32_t epoch = 0, previousMode = 0;
 bool clientBaseline = false, clientDead = false, replicated = false;
 bool consumerSampled = false;
-size_t selected = 0, page = 0;
+size_t selected = 0;
 std::atomic<bool> uiQueued {false}, gameQueued {false}, stopping {false};
 std::atomic<uint32_t> action {0};
 std::atomic<int> storageResult {0};
 bool panelReady = false;
 
-recap::Controller controller;
+std::mutex padLifetime;
+recap::Controller* controller = nullptr;
+void DeathPrompt(bool dead) noexcept {
+	{
+		std::lock_guard guard(padLifetime);
+		if (controller) controller->SetActive(dead);
+	}
+	recap::panel::DeathPrompt(dead);
+}
 // The loader can exit the process without calling Unload. A static
 // std::thread would terminate in CRT teardown, when joining is also unsafe.
 // Only the explicit unload path owns destruction. Process termination reclaims
@@ -90,7 +94,7 @@ struct Storage {
 						snapshot.erase(snapshot.begin());
 						bytes = recap::Encode(snapshot);
 					}
-					ok = recap::WriteAtomic(path, bytes);
+					ok = !bytes.empty() && recap::WriteAtomic(path, bytes);
 				}
 				if (exportReport) ok = recap::WriteAtomic(path.parent_path() / "latest-export.json", recap::Json(*exportReport)) && ok;
 				storageResult = ok ? 1 : -1;
@@ -113,16 +117,15 @@ void ScheduleSave(bool exportOnly = false) {
 }
 void Accept(recap::Report report, bool sampled) {
 	if (reportedToken == report.session) return;
-	previewActive = false;
 	recap::CopyNames(report);
 	report.capturePartial = true; report.replicated = sampled;
 	report.feedDropped = sampled ? 0 : recap::native::Dropped();
 	history.push_back(std::make_shared<const recap::Report>(std::move(report)));
 	reportedToken = history.back()->session;
 	if (history.size() > settings.retention) history.erase(history.begin());
-	selected = history.size() - 1; page = 0;
+	selected = history.size() - 1;
 	ScheduleSave();
-	recap::panel::DeathPrompt(true);
+	DeathPrompt(true);
 }
 void Consume(const recap::Event& e, bool sampled = false) {
 	if (consumerToken != e.session || consumerSampled != sampled) { consumerToken = e.session; consumerSampled = sampled; rolling.Reset(e.session, e.ms); }
@@ -169,35 +172,25 @@ void UiTask(const D2RL::PluginContext* ctx, void*) noexcept {
 		}
 		if (static_cast<uint32_t>(lifeToken) != UINT32_MAX && (snapshotsOnly || !(recap::native::Parts() & 16)))
 			ClientSample(snapshotsOnly);
-		auto command = action.exchange(0);
-		const auto controllerCommand = controller.Poll(recap::panel::AtDeath() || recap::panel::Open());
-		recap::panel::PadConnected(controller.Connected());
-		// B and A still belong to D2R's death prompt.
-		if (!command && !(recap::panel::AtDeath() && (controllerCommand == 8 || controllerCommand == 11))) command = controllerCommand;
-		if (recap::panel::AtDeath() && command && command != 6) {
-			// The game owns Continue. Only change the summary on explicit input.
-			recap::panel::Input(command);
-			command = 0;
+		const auto command = action.exchange(0);
+		const bool dead = recap::panel::AtDeath();
+		if (command == 7 && !dead) {
+			history.clear();
+			selected = 0;
+			ScheduleSave();
 		}
-		if (command == 10 || command == 14) {
-			previewHistory = {std::make_shared<const recap::Report>(recap::PreviewReport(command == 14))};
-			previewActive = true;
-			selected = page = 0;
-			recap::panel::Show();
-			recap::Endpoints real; uint32_t mode = 0;
-			if (recap::native::ClientSample(real, mode)) plog::Info("synthetic preview; real character unchanged: life %d/%d, mana %d/%d raw, mode %u; no history write", real.life, real.maxLife, real.mana, real.maxMana, mode);
+		if (dead && !history.empty()) {
+			if (command == 6) ScheduleSave(true);
+			{
+				std::lock_guard guard(padLifetime);
+				if (controller) {
+					const auto [connected, button] = controller->Poll();
+					recap::panel::PadConnected(connected);
+					if (button) recap::panel::Input(button);
+				}
+			}
+			recap::panel::Update(*history.back());
 		}
-		if (command == 1) { previewActive = false; if (!history.empty()) selected = history.size() - 1; page = 0; recap::panel::Show(true); }
-		auto& shown = previewActive ? previewHistory : history;
-		if (command == 2 || command == 3 || (command >= 11 && command <= 13)) recap::panel::Input(command);
-		if (command == 2 || command == 3) page = 0;
-		if (command == 4 && page) --page;
-		if (command == 5 && !shown.empty()) page = std::min<size_t>(page + 1, recap::panel::Pages() - 1);
-		if (command == 6 && !previewActive) ScheduleSave(true);
-		if (command == 7) { history.clear(); selected = page = 0; ScheduleSave(); }
-		if (command == 8) recap::panel::Close();
-		if (command == 9) { previewActive = false; if (!history.empty()) selected = history.size() - 1; page = 0; recap::panel::Show(); }
-		recap::panel::Update(previewActive ? previewHistory : history, selected, page, previewActive);
 		if (storageResult.exchange(0) == -1) plog::Warn("history/export write failed; report remains available in memory");
 	} catch (...) { plog::Warn("recap UI update failed; gameplay is unaffected"); }
 }
@@ -209,46 +202,29 @@ void OnLife(const D2RL::PluginContext*, const D2RL::Lifecycle::GameplayEvent* e,
 	if (e->kind == D2RL::Lifecycle::GameplayEventKind::PlayerResurrected && e->playerId != static_cast<uint32_t>(lifeToken)) return;
 	if (e->kind == D2RL::Lifecycle::GameplayEventKind::GameLeft) {
 		lifeToken = (uint64_t(++epoch) << 32) | UINT32_MAX;
-		recap::panel::Close();
+		action = 0;
 		gameQueued = false;
-		recap::panel::DeathPrompt(false);
+		DeathPrompt(false);
 	} else {
 		lifeToken = (uint64_t(++epoch) << 32) | e->playerId;
 		if (e->kind == D2RL::Lifecycle::GameplayEventKind::PlayerResurrected) {
-			recap::panel::Close();
-			recap::panel::DeathPrompt(false);
+			action = 0;
+			DeathPrompt(false);
 		}
 	}
 	clientBaseline = clientDead = false; clientSequence = 0; consumerToken = 0;
 	recap::native::Identity(lifeToken);
 }
-D2RL::Input::ActionResult OnAction(const D2RL::PluginContext*, const D2RL::Input::ActionEvent* e, void* data) noexcept {
-	if (!D2RL::Input::HasActionEventField(e, D2RL::Input::ActionEventRequiredSize) || e->kind != D2RL::Input::ActionEventKind::Pressed) return D2RL::Input::ActionResult::Ignored;
-	const auto command = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(data));
-	if (command != 1 && !recap::panel::Open()) return D2RL::Input::ActionResult::Ignored;
-	action = command; return D2RL::Input::ActionResult::Handled;
-}
 auto Command(D2R::Game::Client*, const D2RL::ConsoleCommandContext* cmd, void*) noexcept -> D2RL::ConsoleCommandResult {
 	if (!cmd || !cmd->plugin) return D2RL::ConsoleCommandResult::Failed;
 	const std::string_view arg = cmd->args ? recap::Trim(std::string_view(cmd->args, cmd->argsLength)) : std::string_view{};
-	if (arg == "open") action = 9;
-	else if (arg == "preview") action = 10;
-	else if (arg == "preview-long")
-		action = 14;
-	else if (arg == "expand")
-		action = 11;
-	else if (arg == "down")
-		action = 13;
-	else if (arg == "up")
-		action = 12;
-	else if (arg == "export") action = 6;
-	else if (arg == "clear") action = 7;
-	else if (arg == "close") action = 8;
+	if (arg == "export" && recap::panel::AtDeath()) action = 6;
+	else if (arg == "clear" && !recap::panel::AtDeath()) action = 7;
 	else if (arg.empty() || arg == "status") {
 		char line[320];
 		std::snprintf(
 			line, sizeof(line),
-			"Death Recap %s | parts 0x%x | capture %s | panel %s | dropped %llu | partial coverage. open / expand / up / down / export / clear / close",
+			"Death Recap %s | parts 0x%x | capture %s | panel %s | dropped %llu | partial coverage. export while dead / clear while alive",
 			Version, recap::native::Parts(), recap::native::Faulted() ? "off" : "available", panelReady ? "ready" : "off",
 			static_cast<unsigned long long>(recap::native::Dropped()));
 		cmd->plugin->WriteConsoleMessage(line);
@@ -268,27 +244,18 @@ bool Register() noexcept {
 	}
 	D2RL::Overlay::CallbackRegistration clock {}; clock.structSize = sizeof(clock); clock.phase = D2RL::Overlay::Phase::AfterGameUi; clock.callback = OnFrame;
 	if (overlay->registerFrameCallback(context, &clock, &clockHandle) != D2RL::Overlay::Result::Success) return false;
-	const D2RL::InputService* input = nullptr;
-	if (context->QueryService(&input) == D2RL::ServiceQueryResult::Success && D2RL::HasInputServiceField(input, D2RL::InputServiceRequiredSize)) {
-		for (const auto& key : recap::KeyboardActions) {
-			D2RL::Input::ActionRegistration r{};
-			r.structSize = sizeof(r);
-			r.logicalId = key.id;
-			r.displayName = key.label;
-			r.category = "Death Recap";
-			r.defaultPrimary = key.primary;
-			r.callback = OnAction;
-			r.userData = reinterpret_cast<void *>(key.command);
-			D2RL::Input::ActionHandle h = 0;
-			if (input->registerAction(context, &r, &h) != D2RL::Input::Result::Success) plog::Warn("input action %s unavailable", key.id);
-		}
-	}
 	return true;
 }
 void Cleanup() noexcept {
 	stopping = true; recap::native::Stop();
 	recap::panel::Stop();
 	if (overlay && clockHandle) (void)overlay->unregisterFrameCallback(context, clockHandle);
+	recap::Controller* pad;
+	{
+		std::lock_guard guard(padLifetime);
+		pad = std::exchange(controller, nullptr);
+	}
+	delete pad;
 	Storage* retired;
 	{
 		std::lock_guard owner(storageLifetime);
@@ -318,6 +285,10 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* ctx) noex
 		} else plog::Warn("local application-data directory unavailable; history is in memory only");
 		if (!Register()) { Cleanup(); return false; }
 		panelReady = recap::panel::Install(ctx);
+		if (panelReady) {
+			std::lock_guard guard(padLifetime);
+			controller = new recap::Controller();
+		}
 		if (!recap::InstallNames(ctx)) plog::Warn("localized source names and state table bounds unavailable");
 		plog::Info("native panel %s", panelReady ? "ready" : "off: missing service/signature");
 		if (!recap::native::Install(ctx)) { plog::Error("capture original unavailable; rejecting load to restore mutations"); Cleanup(); return false; }

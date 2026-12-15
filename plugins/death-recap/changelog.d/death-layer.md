@@ -1,0 +1,1 @@
+- Inspect measured hit and damage totals in a manual Death Summary beside Continue.

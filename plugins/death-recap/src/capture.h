@@ -33,8 +33,8 @@ inline Event Sample(const Endpoints& p) noexcept {
 	e.maxLife = Confirm(p.maxLife); e.maxMana = Confirm(p.maxMana);
 	return e;
 }
-// Only an isolated, single resource writer establishes gross amounts. Regen
-// commits combine effects, including poison, so retain endpoints only there.
+// Only an isolated writer establishes gross amounts from endpoints alone.
+// MeasureTick separately verifies the engine's combined regeneration terms.
 inline Resource Transition(int32_t before, int32_t after, bool isolated) noexcept {
 	Resource r {Confirm(before), Confirm(after), {}, {}};
 	const int64_t delta = int64_t(after) - before;

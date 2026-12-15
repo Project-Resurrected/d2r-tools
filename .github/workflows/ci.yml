@@ -37,7 +37,7 @@ jobs:
         shell: pwsh
         run: |
           $plugin = '${{ matrix.plugin }}'
-          ./tools/build.ps1 -Plugin $plugin -Test:($plugin -eq 'cast-triggers')
+          ./tools/build.ps1 -Plugin $plugin -Test:($plugin -in 'cast-triggers', 'death-recap')
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.plugin }}

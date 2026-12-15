@@ -3,9 +3,9 @@
 ## Local checks
 
 Run `tools/build.ps1 -Plugin death-recap -Test` on Windows. Confirm CTest runs
-the core, adapter, native and view executables plus both modes of the exit
+the core, adapter, native, layout and view executables plus both modes of the exit
 executable. Compilation alone misses assertions. The native test checks relay
-targets and execute-read protection. The adapter checks that an unreadable or
+targets and execute-read protection. The layout test checks current and stale loose and compressed MPQ entries. The adapter checks that an unreadable or
 unsupported history cannot be overwritten.
 
 The exit fixture loads the built DLL with a stub host. It exits the process after
@@ -17,39 +17,81 @@ can discard a pending write when the loader skips unload.
 
 ## Player checks
 
-Use an isolated offline game on D2R 3.4 with D2RLoader 1.4.0-beta and the normal
-PD2R companions. Record the actual hook status and companion startup logs.
-Load the diagnostic after gameplay plugins to avoid taking exclusive hooks.
-Compare Exit Diablo II and harness stop with and without the plugin. Record
-both process exit codes, check for forced stops and inspect fresh dumps.
-Keep screenshots and exports private. The PR records results by tested head.
+Install the DLL after gameplay plugins and include the matching HD layout as described
+in [the installation instructions](README.md). Use an isolated offline save. Keep full
+resolution captures, exports and logs private.
 
-1. Enter through character selection. Travel outside town and check the area.
-   Die to real enemies. Confirm the chart button appears beside Continue and the
-   summary stays hidden. Open, inspect a source and damage type, hide and reopen.
-   At 1920x1080 verify the entire legend above the belt. Escape should perform
-   native Continue while dead. Check that resurrection leaves the panel closed.
-2. After revival in keyboard mode, check that plain F8 leaves the recap closed
-   with Controller QoL using its aim toggle. Press Ctrl+F8, check the latest
-   report and dismiss with Escape. Use a keyboard chord that delivers both the
-   modifier state and key messages. Keep the original bindings file unchanged.
-   For a saved override, verify the key assigned in Controls. Save and exit, then
-   enter a second game. Release mouse automation before enabling the harness pad.
-   Verify XInput counters and actual on-screen response. Use RB to show, up/down
-   for sources, left/right for elements, LB to hide and native Start to continue.
-   Check the controller belt separately. Turn off the pad after the test.
-3. Compare exported observations against the displayed values. Check distinct
-   areas, sessions, source names and damage types, one saved record per death,
-   loss flags and persistence after restart. Keep unobserved values unknown.
-   See [remaining scenarios](HANDOFF.md).
+1. Enter a game from character selection and die outside town. Check that the world
+   remains visible, the native death message is present and only the chart appears
+   beside Continue. Verify the chart's normal, hover and controller focus states.
+2. Click the chart. Check the frame center against the viewport center and verify the
+   title, subtitle, Damage Taken, Attackers, Hits Taken and Debuffs. Inspect a source and type,
+   close with X, reopen and use native Continue. Compare the subtitle with measured
+   life loss and the retained event interval. Missing values must stay unknown.
+3. After revival try the former keyboard shortcut, console open and preview commands
+   and the chart position. None should open a panel. Verify saved bindings are unchanged.
+4. Repeat in another game with a harness controller. Check RB, D-pad navigation,
+   LB, native Start and no panel after revival. Confirm the HUD and XInput counters.
+5. At 1920x1080 and 1600x900, check that each strip clears both column rails
+   and the footer stays attached in both states. Check the last row, ring edges,
+   long labels, empty amounts and tooltip clearance. While dead, switch from
+   mouse to a neutral controller and press RB once for 150 ms. Verify the first
+   press opens the summary, LB clears focus and reopening shows no stale tooltip.
+6. Compare the closed banner in Normal and Hell at both sizes. Check the skull,
+   headline, native Continue glyph, optional experience line and footer edges.
+   On a repeat death with the controller already connected, verify that opening
+   still requires a fresh press, even if the last summary was open on revival.
+7. Check clean shutdown, partial hook status and the two distinct death records.
+   See [outstanding coverage](HANDOFF.md) for broader validation.
 
-The SDK switcher requires an inventory pair and rejected an independent route
-as Unsupported. The death controls use direct input and register no switcher.
-AssetKit and the toolkit sprite reader can preview stock artwork offline.
-Verify layering and controls in the game. No extracted art is distributed.
+## Applied damage
 
-## Synthetic preview
+Capture at least one full window before death with activity on both sides of the
+cutoff. Check the recorded interval, boundary, sequence, drop and rejection flags.
+Compare against an intentionally short capture. Keep raw values in 1/256 HP until
+display. Independently sum by attacker instance, including unnamed sources.
 
-`death-recap preview` opens a labeled fixture without changing game resources,
-the death latch or saved history. Ctrl+F8 returns to real history. A preview cannot
-verify capture, resurrection or input at death.
+- Start with known HP. For every isolated direct debit, check before minus after
+  against attempted impact minus overkill plus any final fraction cleared.
+  Confirm that the pre-cap bars agree with the complete setter operands. Check
+  an exact lethal hit with no Overkill row and a mixed lethal hit with positive
+  Overkill. Repeat with mouse and controller at 1920x1080 and 1600x900. Compare
+  the ring and tooltips against per-instance HP loss and pre-cap components.
+  Confirm that only the duration uses decimals and that sub-one amounts stay
+  below one. Inspect the six reliefs at both texture scales, including their
+  recessed edges, with and without a highlight. Verify one decimal place
+  for seconds, no Life Changes section, and a persistent Debuffs heading.
+  Compare displayed debuffs against the active state bits at death, including
+  poison and open wounds together. No active state means no invented entry.
+- Compare melee and ranged attacks, multiple attackers in one frame, repeated
+  writes, mana-only damage, full prevention and a shield block. Only the first
+  positive life loss per hit counts. Never pair Effects by time or attacker.
+- Include controlled restoration between hits, absorb with and without room to
+  heal, and poison with persistent ticks. Check initial HP plus isolated gains
+  and other net increases minus direct loss and other net decreases against final
+  HP. An absorb offer alone cannot establish a gain.
+- Verify the direct setter signature and register contract on each supported
+  image. Test with competing hooks. Check local, hosting and joined sessions
+  separately. Replicated snapshots cannot establish applied types or hit counts.
+
+## Periodic damage and capture pressure
+
+Check the rate before the setter against each signed contribution on the same
+frame. Include a stronger poison replacing a weaker one, an equal refresh,
+a rejected weaker offer, independent wound lists, simultaneous healing and
+a zero net rate. Compare owner identity with the accepted application even
+when the list retains an earlier creator. Reject ambiguous same-frame attribution.
+Verify that a periodic debit adds no hit. Test burn with a real timed state
+rather than an immediate fire component. Inspect both sides of a clipped tick.
+
+Exercise the rolling window exactly at its inclusive cutoff and one event past
+capacity. Confirm a rejected feed write creates a visible sequence gap on the
+next delivery and that the death marker survives pressure. A balanced resource
+ledger alone cannot prove a complete capture.
+
+For the layout guard, check an absent layout and an older version without
+the bridge marker. Expect the stock Continue action and no recap controls.
+For loopback play, use separate disposable saves with identical trusted mods
+and matching gameplay fingerprints. Confirm that a local death adds no report
+on the other client, then compare isolated local loss against replicated
+net change. Recheck both characters after resurrection.
