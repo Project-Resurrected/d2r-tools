@@ -136,6 +136,33 @@ AlreadyOpen refusal (a second open) and the NotInTown refusal (console `open` ou
 and `FindFreeSpot` were run only on their success path (a level read, a spot found); neither has been shown to refuse live.
 Only `NoSpot` has never been seen refusing.
 
+OpenRedPortal's result (d2r-tools#589, static, dump `0x6ab3782c`): after the create call `0x432ce0` returns nonzero, `0x5da901` tests the
+object it handed back; a null object jumps to `0x5da945` and returns 1 with no `SetPortalDest` and no `'MAPS'` increment, so a 1 alone does
+not prove a portal exists. Cartographer counts an open only when the result is nonzero and the counter grew (`PortalOpened`), and logs that
+line after the native call. Every other refusal (`0x5da82e` no room, `0x5da83e` room check, `0x5da865` counter, `0x5da8bd` no spot,
+`0x5da8ff` create failed) returns 0 after `ClientMessage(0x15)`. Whether the null-object path can happen is not shown: the create call
+`0x432ce0` writes the object from `0x490410` to the out pointer (`0x432ea5`) and returns 1 only after `0x435dd0` made the destination
+side, and the null object would reach `0x34e5f0` first. `0x435dd0` looks up the destination level's room through `0x2ef8b0`, which
+builds level 139 (so a maze map's level is built when its portal is made, before the player enters); when no room is found it returns
+0 and `0x432ce0` returns 0 with the town-side object already made. Not seen live.
+
+### Keeping the map when no portal opened (d2r-tools#592)
+
+Static, Ghidra (`D2R.gpr`, dump `0x6ab3782c`), decompile of the item-use handler `0x4f40c0`. After the `ItemSpellUse` call at
+`0x4f591e` (void; its only direct caller) the handler reads its use descriptor (`[rsp+0x78]`, the handler's third argument) and, when
+byte `+1` is set, removes the item: by its location kind a mode write plus packet `0x535f60` (`0x36dea0` or `0x36e1c0`), or
+`0x4786c0`, then `0x43ec10(game, item)` (frees the unit) and `0x34dbe0(player, 1)`. `r12` is 0 there; `[rbp-0x60]` is the flag of a
+scope guard (`0x4c8650` at `0x4f5ad9`) that, when set, removes the portal named by `player+0xa4`; the handler clears it after the use.
+No PluginSDK service covers the server's item use or removal (`ItemInteractionService` is the client's UI click).
+
+Fix: the use hook returns `al` = `0xFF` (remove, as before) or `0` (keep: a map item that opened nothing), and the 19 bytes at
+`0x4f5923` are patched through `MutationService` (expected bytes = the live bytes, `src/core/consume_patch.h`):
+`mov [rbp-0x60],r12b; mov rcx,[rsp+0x78]; and al,[rcx+1]; je <same target>; nop`. The guard flag is cleared as before, `rcx` and
+`rax` are written again on every path before they are read, and the removal block runs unchanged when it runs. Part `UseConsume`,
+signature `48 8B 44 24 78 44 88 65 A0 44 38 60 01 0F 84 ?? ?? ?? ?? 8B 45 F0 85 C0` (24 bytes, one match in all executable sections,
+at `0x4f5923`, by `tools/dump_dis.py ... pat`). No match, other bytes, no mutation service, or a refused commit: logged, left off, and the
+item is removed as before. Unit test: `tables_tests` (the patch bytes from the dump's bytes). Not run in game yet.
+
 Free-spot search (static, read-only, `python -I plugins/cartographer/tools/dump_dis.py C:\ghidra-work\D2RLoader_6ab3782c_dump.exe
 --stamp 0x6ab3782c dis <rva>`; dump, not game): `FindFreeSpot` (`0x517f90`) takes the `0x400` as its fifth argument and
 passes it, with a 7 by 7 window (`3 * 2 + 1`), to `0x364b20` (its seventh argument, `5`, is never read), then `0x365f80`, then `0x3666c0`. That last function ANDs

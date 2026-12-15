@@ -1496,6 +1496,10 @@ auto SkippedMapLog(const SkippedMap& skipped) -> std::string {
 	       " was skipped at load: " + skipped.reason;
 }
 
+auto PortalOpened(int32_t nativeResult, int32_t countBefore, int32_t countAfter) -> bool {
+	return nativeResult != 0 && countAfter > countBefore;
+}
+
 auto CheckGates(const MapDef& map, const GateState& state) -> Gate {
 	if (state.areaId != state.townId) {
 		return Gate::NotInTown;

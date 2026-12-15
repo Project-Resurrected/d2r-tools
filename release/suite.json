@@ -17,9 +17,28 @@
         "Position, size and colour are read at load: restart the game after changing them."
       ]
     },
-    "cartographer": {
-      "version": "0.1.2",
+    "bind-and-summon": {
+      "version": "1.0.1",
       "validation": [
+        "Clean x64 Release build with MSVC on GitHub Actions; the host tests of its logic (settings file, pets file, signatures) pass.",
+        "Every signature matched once on the D2R 3.4.0 (build name 95032) image under D2RLoader 1.3.1 (stamp 0x6ab3782c, dump) and 1.4.0 (stamp 0x69a774a9, in game).",
+        "Tested in game on D2R 3.4.0 with D2RLoader 1.4.0 and the PD2 Resurrected mod, Hell, level 99 characters: a Necromancer's skeleton and 5 Skeletal Mages (gear and element byte-identical), a Druid's 9 Ravens, Spirit Wolf, Oak Sage and Grizzly, an Amazon's Valkyrie, and a Warlock's demon and bound demon were kept on leaving and came back on entering the next game, also after closing and restarting the game. Several launch/play/close sessions ended cleanly with no crash report.",
+        "The last fix (the entry hook made optional, Raven count skipping freed nodes) was checked by review and build only.",
+        "1.0.1 (stacked golem restore, #611): checked in game on the pre-release build, Hell, level 99: 1 Iron Golem and 5 elemental golems were back after Save and Exit. Release build is CI-built."
+      ],
+      "limits": [
+        "Hooks native game code found by byte signature; a part whose signature is not found turns itself off. Tested on D2R 3.4.0 with D2RLoader 1.4.0 only; D2RLoader 1.3.1 and the vanilla game were not tested in game.",
+        "Works only in games you host. TCP/IP with several players, golems other than Iron Golem, Revive, Hydras and Blade Sentinels were not tested (the last ones are not kept by design).",
+        "Summons came from a test aid that ran each skill's own function, not from casting with the mouse. More than one bound demon at once was not reached in game (the native skill keeps one), so the multiple-demon path is tested only in host tests.",
+        "Corpse-free skeletons were not tested in game in this release."
+      ]
+    },
+    "cartographer": {
+      "version": "0.1.3",
+      "validation": [
+        "0.1.3: x64 Release build succeeded with MSVC; all 32 Cartographer host test targets passed via tools/build.ps1 -Plugin cartographer -Test. Existing compiler warnings remain. All other included suite plugins also built successfully.",
+        "0.1.3: the automap fix was checked in game on the pre-release build in slot 3, Hell, Cursed Hold: two town trips showed only the map's own walked corridor, and no layer-18 record was saved to the character's .ma files after Save and Exit.",
+        "The portal diagnostics were checked in game on a pre-release build. The keep-the-map patch and the final 0.1.3 build were not tested in game. A planted stale automap record and multiplayer were not checked.",
         "0.1.2: clean x64 Release build, all 31 Cartographer tests passed, and the cube and SpawnMonster signatures checked unique on the D2R 3.4.0 (image 0x6ab3782c) dump.",
         "0.1.2 in game on D2R 3.4.0 with D2RLoader 1.3.1-beta and every PD2 Resurrected plugin and companion, Hell, level 99: every Cartographer part on at startup; a cube map recipe raised a map from Area Level 87 to 88 from its input; the AutoCheck on Tunneling Depths spawned its boss King Leoric. The other 0.1.2 fixes (Arcane missiles, logging, unidentified map bonus) were checked in their own PRs.",
         "0.1.1: clean x64 Release build and all 31 Cartographer tests passed on the map portal fix.",
@@ -29,19 +48,43 @@
         "Requires a mod with Cartographer maps and data. The 3.3 engine field was checked in disassembly; this fix was not tested live on 3.3."
       ]
     },
-    "dps-counter": {
-      "version": "1.0.1",
+    "cast-triggers": {
+      "version": "1.2.0",
       "validation": [
-        "The 1.0.1 fix (SetText found past its entry, so another plugin's hook on it does not turn the counter off) was checked by code review, a clean build and a byte scan of the build 93847 dump: one match, at the same function. Not tested in game; the in-game checks below were made on 1.0.0.",
-        "Clean x64 Release build with MSVC on GitHub Actions; the host tests of its logic pass.",
-        "Tested in game on Diablo II: Resurrected 3.3.0 build 93847 with D2RLoader 1.3.1, in a test slot in Hell with level 95 characters: melee and spell damage shown above the life globe, the text disappears after the window, an immune monster counts nothing, the counter survives leaving and rejoining a game, and enabled = false shows nothing and installs no hook. Version 1.0.0 differs from the tested build only in its version number."
+        "Windows x64 Release build and eight host tests passed on the implementation.",
+        "D2R 3.4.0 build 95032 with D2RLoader 1.4.0-beta reached the menu in PD2R Slot4. Cast Triggers 1.1.12 in-house implementation activated after DataTablesLoaded, preserved core-rules dispatcher ownership, and read block stat 379. The 1.2.0 release repeats those code paths with a new version."
       ],
       "limits": [
-        "Hooks the game's damage function, found by byte signature; if the signature is not found the counter turns itself off. Tested on D2R 3.3; on other game builds it may still crash, and any crash is logged to the plugin's log.",
-        "Counts only in games you host; in a joined TCP/IP game it reads 0. In a hosted game with other players it counts the whole party's damage.",
-        "Poison and other damage over time are not counted; a killing blow counts in full. Minions and hirelings are not counted.",
-        "Misses with low attack rating were not tested in game; only landed hits are meant to count.",
-        "Only tested at 1920x1080; other resolutions, the controller HUD and Steam were not checked."
+        "Activation was observed on the pre-release implementation. Cast and block procs, Teleport presentation and TCP/IP still need live verification.",
+        "Native contracts are checked before activation. The optional critical-strike mapping needs a qualified native stat and mastery provider. Custom critical strike, crushing blow and open wounds require an unowned dispatcher.",
+        "The DLL is mod-scoped. Replace the original DLL at the same path when upgrading from RuffnecKk's release."
+      ]
+    },
+    "dps-counter": {
+      "version": "1.1.0",
+      "validation": [
+        "x64 Release build and host unit tests for damage filtering, owner resolution and snapshot arithmetic.",
+        "D2R 3.4.0 and pinned D2RLoader 1.4.0-beta: both local LAN clients loaded the candidate, and the guest received its authenticated sample from the host. Host-only combat registered five hits on the host and zero hits on the guest."
+      ],
+      "limits": [
+        "Counts damage to monsters only; damaging other players is not counted. Poison and other damage over time that bypass the damage hook are not tracked.",
+        "A joined guest needs a compatible DPS Counter host and at least one equipped or carried item so the host can identify the character. Unsupported Loader services or ambiguous signatures leave only the solo and host meter.",
+        "Compatible mods can credit separately applied damage via dps-counter.credit.v1. Open Wounds and Crushing Blow are not independently detected by the companion."
+      ]
+    },
+    "left-click-auras": {
+      "version": "0.1.1",
+      "validation": [
+        "Clean x64 Release build and CTest passed. The controller regression tests cover client-only records, missing and invalid data, replacement records and left-binding restrictions.",
+        "Signatures checked on D2R 3.4.0 build 95032 under D2RLoader 1.3.1 (0x6ab3782c) and 1.4.0-beta (0x69a774a9). Each new signature matched once and both client lookup targets passed their byte guards.",
+        "The prerelease build reported 0.1.0. In PD2 Resurrected on D2R 3.4.0 and D2RLoader 1.4.0-beta, a fresh TCP/IP joiner retained Vigor and Prayer and received their effects. Host and single-player checks covered controller and mouse selection, weapon swap, rejoin, move-only clicks and controller_auras=false.",
+        "The fix passed independent review and all 15 GitHub checks in PR #607."
+      ],
+      "limits": [
+        "Hooks native game code found by byte signature; a part whose signature is not found, or whose code another plugin changed, turns itself off. D2RLoader 1.3.1 and the vanilla game were not tested live.",
+        "A mod must set leftskill=1 for the auras it wants on the left; the plugin changes no game data.",
+        "The TCP/IP check used separate processes on one PC. A live mod switch and out-of-town non-aura combat were not exercised.",
+        "The original's level_up_in_place and takeover_in_place options are not included."
       ]
     },
     "multispec": {

@@ -1,0 +1,2 @@
+# Shipped in the zip beside the DLL, README and CHANGELOG
+NOTICE.md

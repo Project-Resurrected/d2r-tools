@@ -13,6 +13,9 @@ A feature document that grows by one section per RE or game-check PR is split in
 ## Feature documents
 
 - [Death Recap](death-recap.md): capture architecture and live validation gate; [independently verified static contracts](death-recap-static.md) for damage, resources and player death; [native adapter implementation](death-recap-implementation.md) (Windows build, host tests, native UI refinement and [narrow real-death/resurrection checks](../../plugins/death-recap/TESTING.md)).
+- [Cast Triggers](cast-triggers.md) covers native unit-stat dispatch, Core callback admission, and cast and block runtime checks.
+
+- [Left Click Auras](left-click-auras.md): aura timer, skill selection, move-only clicks and controller confirmation.
 
 - [Known RVAs reference](known-rvas-reference.md): an outside build 92777 address list, for names and notes only; not for fixed RVAs in code.
 - [Quick NPC](quick-npc.md): NPC left-click path, modifier keys, the NPC menu table, menu option handlers
@@ -25,6 +28,8 @@ A feature document that grows by one section per RE or game-check PR is split in
   and regen interception points.
 - [Player Bars](player-bars.md): life and mana reads, screen shift, orb widgets, native bars.
 - [DPS Counter](dps-counter.md): the server damage apply `0x44a9b0` (hooked) and the missile owner.
+- [Bind And Summon](bind-and-summon.md): the pet table free `0x4feec0` and pet warp `0x500a40` (hooked), the summon, bind and skill slots 15/31.
+- [Left Click Auras](left-click-auras.md): the aura timer `0x437460` (event table slot 8 wrapped), rearm `0x43b2b0`, skill select `0x438a70` (hooked), the world click's usable check `0x33f770` (hooked).
 - [Potion Counter](potion-counter.md): widget visible flag (`0x8580d0`), the BeltWidget's box count (`+0x6a4`) and popped flag (`+0x6a0`), hotkey and quantity labels, item pictures and the belt slot frame in ImageWidgets.
 - [Cartographer](cartographer.md) (an index; one file per section under `cartographer/`): native addresses for the maze and the map item and red portal parts (signed; the item and portal parts validated in game on 93847 / D2RLoader 1.3.1-beta, the maze parts checked statically), and for the outdoor level builder (signed and exercised live by the throwaway spike); the rest is stubs from the pd2-resurrected research (maze steering, level regeneration) with no signatures or index rows yet; section 5 holds static engine checks for the maze slot (level rect, lookup, `0x3eb850` out parameter); section 6 holds static checks for map stats, region density and level, event entry points and the entry text path. Section 7 records the map stats parts (stat list functions and the monster setup hook; written, signed statically, not run in a game). Section 8 holds static answers for the outdoor builder (grid flags, teardown, portal arrival, Act 5 stamps, level size). Section 9 records the map events parts (the room populator hook and the two spawn calls; written, signed statically, not run in a game). Section 10 records where the red portal tooltip and the area name get their text (issue #90; static only). Section 11 records how an event `Spawn` name can be resolved from the game's compiled monstats and superuniques tables (issue #95; static only). Section 12 holds desk research for multiplayer map sync (issue #98: plugin messages, client level build, portal gate, kill credit; static and SDK only). Section 13 holds static checks for the Ambush, Treasure and Shrine events (issue #102: monster flee setup, TC drop and name map, chest loot path, object spawn recipe, boss `Drop`; static only). Docs: [docs/cartographer/](../cartographer/README.md).
 

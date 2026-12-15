@@ -22,8 +22,7 @@ The root `README.md` table lists released plugins only. An unreleased plugin has
 ## 2. Publish a suite release
 
 1. Edit `release/suite.json`: set each included plugin's `version` to its tag, and write its `validation` (what was
-   actually checked: build, tests, installed, live in game) and `limits`. State what was not tested. These are our record, not shown in the notes. Update
-   `game.d2r` / `game.d2rloader` if the tested versions changed. Commit and push.
+   actually checked: build, tests, installed, live in game) and `limits`. State what was not tested. These are our record, not shown in the notes. Use the plugin’s validation entry when its tested versions differ from the suite defaults in `game`. Commit and push.
 2. Preview locally (builds everything, publishes nothing):
 
    ```

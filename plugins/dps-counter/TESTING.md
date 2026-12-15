@@ -14,3 +14,7 @@ Run in a toolkit game slot, in Hell, on a level 90+ character. `dps-counter` in 
 | 7 | Label position | Just above the life globe, over `Life:` | pass (Slot7, Hell, level 95 Paladin): `DPS: 1,800` drawn right above `Life: 8191 / 8191` |
 | 8 | `enabled = false` | No label, no hook; log `counter off: enabled = false in dps-counter.toml` | pass (Slot7, Hell): zombies killed, no label; status `feed off, hits 0` |
 | 9 | Another plugin hooks SetText first (PD2 Resurrected core-ui) | Log `counter on: ...`, not `signature for SetText found 0 times` (#577) | not run |
+| 10 | In solo, let only a hireling and then only a summon hit a monster | The owner's `hits` rises; unrelated units count for nobody | pending 1.4.0-beta check |
+| 11 | Player's Open Wounds or qualifying Crushing Blow with a compatible PD2R module | `credits` rises; an immune or excluded target adds nothing | pending 1.4.0-beta check |
+| 12 | Guest alone deals damage on TCP/IP with the same plugin on host | Guest `hits` and text rise while host `hits` stays flat; conversely host-only hits never reach the guest | pending 1.4.0-beta check |
+| 13 | Guest rejoins and joins a host without the companion | No stale totals after rejoin; missing or older host does not break the connection or the local meter | pending 1.4.0-beta check |

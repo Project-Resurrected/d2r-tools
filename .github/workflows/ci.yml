@@ -35,7 +35,9 @@ jobs:
           submodules: recursive
       - name: Build ${{ matrix.plugin }}
         shell: pwsh
-        run: ./tools/build.ps1 -Plugin '${{ matrix.plugin }}'
+        run: |
+          $plugin = '${{ matrix.plugin }}'
+          ./tools/build.ps1 -Plugin $plugin -Test:($plugin -eq 'cast-triggers')
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.plugin }}

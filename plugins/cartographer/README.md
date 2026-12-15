@@ -10,6 +10,8 @@ See Status below for what has been seen working in game.
 
 - **One item, one map**: a map is opened by the item named in its `Item` cell. An item no map names stays an ordinary item.
 - **Red portal**: one map per game, in Harrogath, in Hell. A refused map stays in your inventory and you see "I can't use this yet."
+- **Failed portal**: if a portal fails to open, the map item is kept when the item-use patch is available; retry a failed maze map in a new game.
+- **Automap memory**: a map keeps its explored walls through trips to town, without loading walls saved by earlier maps.
 - **Plain-English tables**: `maps.txt` and `cartographer.txt` are checked row by row. A bad row is skipped and named in
   `cartographer-report.txt`; the rest load.
 - **Cave, Crypt, Lava, Ice caves, Durance of Hate, Arcane Sanctuary, Act 3 Dungeon, Jail, Maggot Lair, Kurast Sewer, Act 1 Barracks, Act 2 Harem, Palace Cellar, Act 2 Sewer, Act 1 Catacombs, Act 2 Tombs, Act 3 Spider Cavern and Act 5 Nihlathak Temples mazes**: every map is generated (Cave, Crypt, Lava, Ice, Durance, Arcane, Dungeon, Jail, Lair, KurastSewer, Barracks, Harem, Basement, Sewer, Catacombs, Tombs, Spider or Temple) from the map's layout (`Corridor`, `Winding`,

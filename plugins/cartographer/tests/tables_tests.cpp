@@ -4,6 +4,7 @@
 #include "doctest.h"
 
 #include "core/coexist.h"
+#include "core/consume_patch.h"
 #include "core/part_signatures.h"
 #include "core/request.h"
 #include "core/sig.h"
@@ -822,6 +823,34 @@ TEST_CASE("gates: Hell, Harrogath, level, one map per game, a free spot") {
 	CHECK(CheckGates(high, s) == Gate::CharLevel);
 	CHECK(RefusalText(Gate::CharLevel, high, s).find("needs character level 80 (you are 70)") != std::string::npos);
 	CHECK(RefusalText(Gate::AlreadyOpen, map, s).find("already been opened in this game") != std::string::npos);
+}
+
+TEST_CASE("the UseConsume patch keeps the guard clear and also skips the removal on al 0 (#592)") {
+	// The 19 bytes at 0x4f5923 of the 0x6ab3782c dump: mov rax,[rsp+0x78]; mov [rbp-0x60],r12b; cmp [rax+1],r12b; je +0xED.
+	const uint8_t live[UseConsumePatchSize] = {0x48, 0x8B, 0x44, 0x24, 0x78, 0x44, 0x88, 0x65, 0xA0, 0x44, 0x38, 0x60, 0x01, 0x0F, 0x84, 0xED, 0x00, 0x00, 0x00};
+	uint8_t out[UseConsumePatchSize] = {};
+	REQUIRE(MakeUseConsumePatch(live, out));
+	// mov [rbp-0x60],r12b; mov rcx,[rsp+0x78]; and al,[rcx+1]; je to the same target (0x4f5a23 = site + 0x100 = site + 18 + 0xEE); nop
+	const uint8_t want[UseConsumePatchSize] = {0x44, 0x88, 0x65, 0xA0, 0x48, 0x8B, 0x4C, 0x24, 0x78, 0x22, 0x41, 0x01, 0x0F, 0x84, 0xEE, 0x00, 0x00, 0x00, 0x90};
+	CHECK(std::memcmp(out, want, sizeof(want)) == 0);
+	CHECK(0x13 + 0xED == 12 + 6 + 0xEE);  // both jumps land on the same byte
+	// The hook's two answers: 0xFF AND a set flag is nonzero (removed), 0 AND anything is zero (kept).
+	CHECK((UseConsumeRemove & 1) != 0);
+	CHECK(UseConsumeKeep == 0);
+	uint8_t other[UseConsumePatchSize];
+	std::memcpy(other, live, sizeof(other));
+	other[10] = 0x39;  // another instruction than recorded: left off
+	CHECK_FALSE(MakeUseConsumePatch(other, out));
+	Pattern p{};
+	CHECK(ParsePattern(UseConsumeSignature, &p));
+	CHECK(p.size == 24);
+}
+
+TEST_CASE("a portal is open only when the native call succeeded and counted it (#589)") {
+	CHECK(PortalOpened(1, 0, 1));
+	CHECK_FALSE(PortalOpened(0, 0, 0));  // refused: "can't do that"
+	CHECK_FALSE(PortalOpened(1, 0, 0));  // returned 1 with no portal object: nothing was made, so the map must not count as open
+	CHECK_FALSE(PortalOpened(0, 0, 1));
 }
 
 TEST_CASE("an old Difficulty column is ignored with a note, not an error") {

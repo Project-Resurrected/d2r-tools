@@ -1,0 +1,17 @@
+# Left Click Auras settings. Restart the game after changing them.
+[leftclickauras]
+
+# Turn the whole plugin off without removing it.
+enabled = true
+
+# An aura on the left skill runs with a timer of its own, beside the right skill's aura.
+# The aura's Skills.txt row needs leftskill=1 for the game to let you put it there.
+left_slot_auras = true
+
+# The same aura on both skills performs once, not twice.
+single_emanation = true
+
+# A left click on a monster with an aura on the left skill walks to it (D2R does nothing).
+move_only_clicks = true
+# A controller button bound to a left skill aura starts it (D2R otherwise sets the skill back to Attack).
+controller_auras = true

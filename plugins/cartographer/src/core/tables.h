@@ -316,4 +316,8 @@ auto CheckGates(const MapDef& map, const GateState& state) -> Gate;
 // The sentence shown to the player and logged when a gate refuses.
 auto RefusalText(Gate gate, const MapDef& map, const GateState& state) -> std::string;
 
+// True when an open made a portal: the native call returned nonzero and its game counter grew. OpenRedPortal returns 1 without a
+// portal (no destination set, counter not bumped) when its create call succeeds but hands back no object (0x5da901, d2r-tools#589).
+auto PortalOpened(int32_t nativeResult, int32_t countBefore, int32_t countAfter) -> bool;
+
 }  // namespace carto

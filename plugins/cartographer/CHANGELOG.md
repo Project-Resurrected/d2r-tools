@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3 - 2026-11-28
+
+- Fixed a map item being used up when its portal did not open, and the log calling such a map opened.
+- Fixed maps showing walls from earlier maps on the automap after a trip to town.
+
 ## 0.1.2 - 2026-11-25
 
 - Fixed cube map recipes not keeping the map level when another plugin also changes the cube (PD2 Resurrected).

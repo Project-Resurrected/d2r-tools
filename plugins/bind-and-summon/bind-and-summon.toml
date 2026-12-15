@@ -1,0 +1,24 @@
+# Bind And Summon settings. Restart the game after changing them.
+[bindandsummon]
+
+# Keep and bring back more than one bound demon (D2R itself keeps one).
+bind-demon-multiple = true
+
+# Keep bound demons for classes other than the Warlock (an item's Bind Demon).
+bind-demon-all-classes = true
+
+# Keep and bring back summons whose skill's Skills.txt charclass is that class, whoever casts it.
+amazon-summon-persistence = true
+sorceress-summon-persistence = true
+necromancer-summon-persistence = true
+paladin-summon-persistence = true
+barbarian-summon-persistence = true
+druid-summon-persistence = true
+assassin-summon-persistence = true
+warlock-summon-persistence = true
+
+# Keep and bring back summons whose skill has no charclass.
+nonclass-summon-persistence = true
+
+# Raise Skeleton and Raise Skeletal Mage without a corpse. false keeps the corpse requirement.
+corpse-free-skeleton-summon = true

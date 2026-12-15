@@ -1061,7 +1061,7 @@ void OutdoorMapOpened(const MapDef& map, const Tables& tables, uint64_t seedSalt
 	job->id = g_nextJobId++;
 	job->seed = fixedSeed != 0 ? fixedSeed : cartographer::maze::mixSeed(seedSalt, job->id);
 	g_jobs[SlotIndexFor(job->tileset)] = job;
-	plog::Info("outdoor map '%s' (%s, %s, %s) opened with %sseed %llu", map.name.c_str(), map.tileset.c_str(), map.shape.c_str(), map.size.c_str(), fixedSeed != 0 ? "the host's " : "",
+	plog::Info("outdoor map '%s' (%s, %s, %s) planned with %sseed %llu", map.name.c_str(), map.tileset.c_str(), map.shape.c_str(), map.size.c_str(), fixedSeed != 0 ? "the host's " : "",
 	           static_cast<unsigned long long>(job->seed));
 }
 

@@ -7,6 +7,7 @@
 #include "scan.h"
 
 #include "cartographer_open_extra_v1.h"
+#include "core/consume_patch.h"
 #include "core/part_signatures.h"
 #include "core/request.h"
 #include "core/sig.h"
@@ -27,6 +28,7 @@
 #include "hookguard.h"
 #include "steer.h"
 
+#include <D2RLPlugin/mutations.h>
 #include <windows.h>
 
 #include <atomic>
@@ -114,6 +116,9 @@ std::atomic<bool> g_live{false};
 const D2RL::PluginContext* g_context = nullptr;
 std::vector<SignatureOverride> g_overrides;  // kept for RescanPortal
 bool g_hooksIn = false;                      // both item hooks were installed at load; they pass through until g_live
+std::atomic<bool> g_keepOnFail{false};       // the UseConsume patch is in: a map use that opened nothing keeps its item (#592)
+// The item-use handler's removal test right after its ItemSpellUse call (consume_patch.h); patched, never hooked.
+Part g_useConsume = {"UseConsume", UseConsumeSignature, 0, false, nullptr, {}, {}};
 CheckFn g_checkOriginal = nullptr;
 UseFn g_useOriginal = nullptr;
 PlayerTickFn g_tickOriginal = nullptr;
@@ -400,7 +405,20 @@ auto OpenMapPortal(Game* game, Unit* player, const MapDef& map, const Tables& ta
 	// The map's monster columns go into the same row and the level's region record, for the same reason. The slot level is looked up
 	// again from the slots table, so the writer checks it against the level it was given.
 	const bool shaped = LevelRowBeforeOpen(map, level, SlotLevel(tables.slots, SlotNameFor(map)), game, At<uint8_t>(game, GameDataFlagOffset));
-	const int32_t opened = nearUnit != nullptr ? OpenPortalBeside(game, player, nearUnit, level) : Call<OpenRedPortalFn>(OpenRedPortal)(game, player, OpenKey, level, 1);
+	const uint32_t key = nearUnit != nullptr ? ExtraKey : OpenKey;
+	const int32_t before = Counter(game, key);
+	const int32_t native = nearUnit != nullptr ? OpenPortalBeside(game, player, nearUnit, level) : Call<OpenRedPortalFn>(OpenRedPortal)(game, player, OpenKey, level, 1);
+	const int32_t after = Counter(game, key);
+	const int32_t opened = PortalOpened(native, before, after) ? 1 : 0;
+	// One line per open, after the native call: "opened" only once a portal exists (#589).
+	const uint64_t seed = maze ? MazeOpenSeed(level) : outdoor ? OutdoorOpenSeed(level) : 0;
+	if (opened != 0) {
+		plog::Info("map '%s' (%s, %s, %s) opened: portal to level %d, seed %llu, counter %d -> %d", map.name.c_str(), map.tileset.c_str(), map.shape.c_str(), map.size.c_str(), level,
+		           static_cast<unsigned long long>(seed), before, after);
+	} else {
+		plog::Warn("map '%s' (%s, %s, %s) not opened: the game made no portal to level %d (native result %d, counter %d -> %d, seed %llu); nothing is counted as open and the plan is dropped",
+		           map.name.c_str(), map.tileset.c_str(), map.shape.c_str(), map.size.c_str(), level, native, before, after, static_cast<unsigned long long>(seed));
+	}
 	if (shapedOut != nullptr) {
 		*shapedOut = shaped && opened != 0;
 	}
@@ -575,19 +593,21 @@ auto SpellCheckHook(Game* game, Unit* player, Unit* item, Unit* target) noexcept
 	return 1;
 }
 
-void SpellUseHook(Game* game, Unit* player, Unit* item, Unit* target) noexcept {
+// Returns the byte the patched handler reads (consume_patch.h): UseConsumeRemove lets the game remove the item as before, UseConsumeKeep leaves it
+// (a map item that opened nothing). Without the patch the game ignores it and always removes the item.
+auto SpellUseHook(Game* game, Unit* player, Unit* item, Unit* target) noexcept -> uint64_t {
 	if (!g_live.load()) {
 		LogOffMapUse(game, item);
 		if (g_useOriginal != nullptr) {
 			g_useOriginal(game, player, item, target);  // the portal is off: the game's own use
 		}
-		return;
+		return UseConsumeRemove;
 	}
 	const uint8_t* record = nullptr;
 	const std::string code = game != nullptr && player != nullptr && item != nullptr ? CodeOf(game, item, &record) : std::string();
 	if (record == nullptr || At<int32_t>(record, RecordSpellOffset) != MapSpell) {
 		g_useOriginal(game, player, item, target);
-		return;
+		return UseConsumeRemove;
 	}
 	std::shared_ptr<const Tables> tables;
 	const MapDef* map = nullptr;
@@ -609,15 +629,15 @@ void SpellUseHook(Game* game, Unit* player, Unit* item, Unit* target) noexcept {
 	}
 	if (!mapItem) {
 		g_useOriginal(game, player, item, target);  // no map names this item: it is not a map item, so the game's own use
-		return;
+		return UseConsumeRemove;
 	}
 	if (map == nullptr || tables == nullptr) {
-		return;  // the check refused (or did not run, or ran for another game, player or item): nothing opens
+		return UseConsumeKeep;  // the check refused (or did not run, or ran for another game, player or item): nothing opens, so the map stays
 	}
 	const int level = SlotLevel(tables->slots, SlotNameFor(*map));
 	if (const std::string problem = SlotProblem(*map, *tables, level); !problem.empty()) {
 		Tell(problem);  // the check passed, so a slot or the steering went away in between
-		return;
+		return UseConsumeKeep;
 	}
 	plog::Debug("opening '%s' (%s) through level %d", map->name.c_str(), map->tileset.c_str(), level);
 	// The item's own stats, read now, before the game uses the item up: the map level and the map's properties (its rare or unique modifiers).
@@ -671,9 +691,10 @@ void SpellUseHook(Game* game, Unit* player, Unit* item, Unit* target) noexcept {
 	const int32_t opened = OpenMapPortal(game, player, opening, *tables, level, &refusal);
 	if (!refusal.empty()) {
 		Tell(refusal);
-		return;
+		return UseConsumeKeep;
 	}
-	Tell(opened != 0 ? "Cartographer: " + map->name + " is open." : "Cartographer: the game would not open a portal for " + map->name + ".");
+	Tell(opened != 0 ? "Cartographer: " + map->name + " is open."
+	                 : "Cartographer: the game would not open a portal for " + map->name + (g_keepOnFail.load() ? "; the map was kept." : "."));
 	if (opened != 0) {
 		{
 			std::lock_guard<std::mutex> lock(g_lock);
@@ -683,6 +704,7 @@ void SpellUseHook(Game* game, Unit* player, Unit* item, Unit* target) noexcept {
 		StartMapEvents(opening, tables, game, player, level, IsMazeMap(*map));
 		NoteMapOpenedForClients(*map, *tables, game, level, IsMazeMap(*map));
 	}
+	return opened != 0 ? UseConsumeRemove : UseConsumeKeep;
 }
 
 // The one open path for the console and AutoCheck: the map's row, its slot level, the same gates, then OpenMapPortal and what an opened map starts.
@@ -1254,6 +1276,57 @@ auto PartStatuses() -> std::vector<PartStatus> {
 	return out;
 }
 
+// d2r-tools#592: the item-use handler removes the item after ItemSpellUse whatever the use did (it returns void), so a map whose
+// open made no portal was used up. No SDK service covers the server's item use or removal (ItemInteractionService is the client's
+// UI click), so the handler's own removal test is patched through MutationService to also read the use hook's al. Found by its
+// byte signature, never an RVA; on no match, other bytes than recorded, or a refused commit, it logs and stays off (the item is
+// then removed as before). The success path is the game's unchanged removal, run once.
+void InstallUseConsume(const D2RL::PluginContext* context, const CodeRange* ranges, int count) noexcept {
+	ResolvePart(context, g_overrides, ranges, count, g_useConsume);
+	if (!g_useConsume.status.on || g_useConsume.address == nullptr) {
+		plog::Info("part UseConsume: %s; a map that opens no portal is still used up", g_useConsume.status.detail.c_str());
+		return;
+	}
+	uint8_t live[UseConsumePatchSize] = {};
+	std::memcpy(live, g_useConsume.address, sizeof(live));
+	uint8_t patch[UseConsumePatchSize] = {};
+	if (!MakeUseConsumePatch(live, patch)) {
+		plog::Warn("part UseConsume: found, but its bytes are not the recorded instructions; left off, a map that opens no portal is still used up");
+		return;
+	}
+	const D2RL::MutationService* mutations = nullptr;
+	if (context->QueryService(&mutations) != D2RL::ServiceQueryResult::Success || !D2RL::HasMutationServiceField(mutations, D2RL::MutationServiceRequiredSize)) {
+		plog::Warn("part UseConsume: found, but the loader has no mutation service; left off, a map that opens no portal is still used up");
+		return;
+	}
+	D2RL::Mutations::TransactionHandle transaction{};
+	if (mutations->beginTransaction(context, &transaction) != D2RL::Mutations::Result::Success) {
+		plog::Warn("part UseConsume: the mutation service refused a transaction; left off");
+		return;
+	}
+	D2RL::Mutations::BytePatchRequest request{};
+	request.structSize = sizeof(request);
+	request.rva = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(g_useConsume.address) - context->exeBase);
+	request.expected = live;
+	request.expectedSize = UseConsumePatchSize;
+	request.bytes = patch;
+	request.size = UseConsumePatchSize;
+	D2RL::Mutations::OperationHandle operation{};
+	D2RL::Mutations::CommitResult result{};
+	result.structSize = sizeof(result);
+	if (mutations->stageBytePatch(context, transaction, &request, &operation) != D2RL::Mutations::Result::Success) {
+		mutations->cancelTransaction(context, transaction);
+		plog::Warn("part UseConsume: the mutation service refused the patch; left off");
+		return;
+	}
+	if (mutations->commit(context, transaction, &result) != D2RL::Mutations::Result::Success || result.result != D2RL::Mutations::Result::Success) {
+		plog::Warn("part UseConsume: the patch did not commit (reason %u); left off, a map that opens no portal is still used up", static_cast<unsigned>(result.failureReason));
+		return;
+	}
+	g_keepOnFail = true;
+	plog::Info("part UseConsume: found by signature, patched (a map that opens no portal keeps its item)");
+}
+
 auto InstallPortal(const D2RL::PluginContext* context, const std::vector<SignatureOverride>& overrides, std::vector<PartStatus>* parts) -> bool {
 	g_context = context;
 	g_overrides = overrides;
@@ -1284,6 +1357,9 @@ auto InstallPortal(const D2RL::PluginContext* context, const std::vector<Signatu
 		}
 	}
 	ResolveExtraCalls(ranges, count);  // after the parts: the calls are read from OpenRedPortal's code
+	if (g_hooksIn) {
+		InstallUseConsume(context, ranges, count);  // after the use hook: the patch reads the hook's return value
+	}
 	g_live = g_hooksIn && RequiredPartsOn();
 	InstallConsolePath(context);
 	InstallMazeHooks(context, overrides, ranges, count);  // after the portal's: a maze part that is missing turns off only Cave and Crypt

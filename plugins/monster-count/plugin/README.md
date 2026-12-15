@@ -59,7 +59,7 @@ The plugin declares `Shared | NativeHooks`:
 
 - **Shared**: it runs on both server and client. It is recorded in the character's plugin history and must match in
   TCP/IP games.
-- Not `ModScopedOnly`: it is a global plugin and loads with or without a mod. Plugins are global by default.
+- Not `ModScopedOnly`: it is a global plugin and loads with or without a mod.
 - **NativeHooks**: it may patch game code.
 
 Fully restart the game after replacing the DLL.

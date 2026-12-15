@@ -2179,3 +2179,22 @@ TEST_CASE("Arcane file variants: (index / 15 + rot) & 3, and the start rotation 
 	CHECK(lo == static_cast<uint32_t>(want));
 	CHECK(hi == static_cast<uint32_t>(want >> 32));
 }
+
+TEST_CASE("Necropolis seeds of pd2-resurrected#2258 plan a steered Crypt maze that fits the 360 x 360 slot (#589)")
+{
+	const layout::ShapeTable none;
+	for (const uint64_t seed : {15453110841215880781ull, 9940563099029628572ull}) {
+		for (const char *size : {"Large", "ExtraLarge"}) {
+			const MapPlan p = planForMap("Crypt", none, "Winding", size, seed, 360, 360);
+			INFO("seed " << seed << " " << size << ": " << p.reason);
+			// The failing seed (the first) and the one that opened plan alike: no refit, an event and a boss room, well inside the slot.
+			REQUIRE(p.steer);
+			CHECK(p.seedPlan.refits == 0);
+			CHECK(p.seedPlan.plan.eventRoom >= 0);
+			CHECK(p.seedPlan.plan.bossRoom >= 0);
+			CHECK(p.seedPlan.plan.levelTilesX <= 360);
+			CHECK(p.seedPlan.plan.levelTilesY <= 360);
+			CHECK(p.hash == planForMap("Crypt", none, "Winding", size, seed, 360, 360).hash);
+		}
+	}
+}

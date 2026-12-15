@@ -39,10 +39,14 @@ Single-context layout. Before exploring the codebase, read `docs/agents/domain.m
 
 - Read the relevant parts of `d2rAI-toolkit` (`knowledge/`, `plugin-template/`, `third_party/PluginSDK`) before beginning
   any plugin work. Build against this repo's own `third_party/PluginSDK`; the toolkit's copy can be newer.
-- New plugins are global by default: `PluginInfo.flags` never includes `ModScopedOnly`, and a plugin does not depend on
-  the active mod shipping layouts or other files (UI goes in plugin panels and plugin resources). The one allowed read
-  is what the game itself takes from the active mod, such as `savepath` in its `modinfo.json` to find the saves
-  (MultiSpec); it must be optional, with a fallback when the mod or the key is missing.
+- Plugins are mod-agnostic: a plugin does not depend on the active mod shipping layouts or other files (UI goes in
+  plugin panels and plugin resources). The one allowed read is what the game itself takes from the active mod, such as
+  `savepath` in its `modinfo.json` to find the saves (MultiSpec); it must be optional, with a fallback when the mod or
+  the key is missing.
+- Scope: a plugin that changes gameplay or saves and ships in a mod's companion list sets `ModScopedOnly` in
+  `PluginInfo.flags` (Left Click Auras): it loads only from `<game>\mods\<Mod>\d2rloader\plugins\`, for that mod. A
+  player tool meant for every game (UI, counters) leaves it off and is installed game-wide. Mod-scoped does not mean
+  mod-specific: either way the plugin works with any mod and with none.
 - Every plugin's `PluginInfo` (`plugin.cpp`) has `.author = "Synpoo"` and a readable `.name` ("Quick NPC", not the
   id `quick-npc`); `.description` says what the plugin does in one sentence.
 - Change only the plugin you were asked about; keep fixes minimal and mechanical unless asked for more. Match the
