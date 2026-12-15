@@ -131,12 +131,15 @@ void Elements(Event& e, void* block, bool pre) noexcept {
 	auto& amounts = pre ? e.damage.preByElement : e.damage.postByElement;
 	for (size_t i = 0; i < amounts.size(); ++i) if (offsets[i]) amounts[i] = Confirm(Read<int32_t>(block, offsets[i]));
 }
+void SourceContext(Event& event, void* game, void* attacker) noexcept {
+	if (game) { const uint32_t bank = Read<uint8_t>(game, 0x106); if (bank >= 1 && bank <= 3) event.dataBank = {bank, Evidence::Confirmed}; }
+	if (attacker) event.attacker = {{Read<uint32_t>(attacker, 0), Read<uint32_t>(attacker, 8), Read<uint32_t>(attacker, 4)}, Evidence::Confirmed};
+}
 void Enter(void* game, void* attacker, void* victim, void* block) noexcept {
 	__try {
 		if (depth <= transactions.size()) {
 			auto& t = transactions[depth - 1]; t = {}; t.block = block; t.victim = victim;
-			if (game) { const uint32_t bank = Read<uint8_t>(game, 0x106); if (bank >= 1 && bank <= 3) t.metadata.dataBank = {bank, Evidence::Confirmed}; }
-			if (attacker) t.metadata.attacker = {{Read<uint32_t>(attacker, 0), Read<uint32_t>(attacker, 8), Read<uint32_t>(attacker, 4)}, Evidence::Confirmed};
+			SourceContext(t.metadata, game, attacker);
 		}
 	} __except (EXCEPTION_EXECUTE_HANDLER) { stopped = true; }
 }
@@ -157,12 +160,29 @@ uint64_t HitHook(void* game, void* attacker, void* victim, int32_t area, void* b
 }
 uint64_t EffectsHook(void* game, void* attacker, void* victim, void* block) noexcept {
 	Event stages;
-	__try { if (block) Elements(stages, block, true); } __except (EXCEPTION_EXECUTE_HANDLER) { stopped = true; }
+	bool separate = false;
+	__try {
+		if (block && Local(victim)) {
+			// Some companions own the entire hit or its caller. A calculation
+			// is still observable, but cannot be joined to a later debit.
+			separate = !(parts & 32) && !Current(victim) && Begin(victim);
+			if (separate) SourceContext(stages, game, attacker);
+			Elements(stages, block, true);
+		}
+	} __except (EXCEPTION_EXECUTE_HANDLER) { stopped = true; }
 	const auto result = effectsOriginal(game, attacker, victim, block);
 	__try {
 		if (auto* t = Current(victim); t && t->block == block) {
 			Elements(stages, block, false);
 			t->metadata.damage = stages.damage;
+		} else if (separate && Local(victim) && !dead) {
+			Elements(stages, block, false);
+			Event e = Sample(Get(victim));
+			e.kind = Kind::Effects;
+			e.damage = stages.damage;
+			e.attacker = stages.attacker;
+			e.dataBank = stages.dataBank;
+			Emit(e);
 		}
 	} __except (EXCEPTION_EXECUTE_HANDLER) { stopped = true; }
 	return result;

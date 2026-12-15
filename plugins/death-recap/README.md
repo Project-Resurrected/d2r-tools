@@ -6,7 +6,7 @@ An unreleased D2RLoader plugin that records measured health and mana changes bef
 
 Select the chart button beside Continue or press RB to show Death Summary. Select the chart again, use the red X or press LB to hide it. D2R retains its own Continue action. Neither death nor resurrection opens the summary automatically. Older `auto_open` settings are ignored. After revival use F8 for the full timeline, defenses and attacker pages.
 
-The six rows show observed damage components. Hover one to compare recorded values before and after effects. Missing stages, mitigation and damage over time stay unknown. The ring groups measured life loss by attacker, including an unknown group. Hover its sectors or use D-pad up/down to inspect sources. Small sectors can be easier to select using the pad. Life debits count observed positive losses, which can include several writes per attack. State IDs do not distinguish buffs from debuffs.
+The six rows show observed damage components. When the heading reads **After Effects**, the window includes independent damage calculations. A calculation can occur without a life debit. The ring still counts only observed life lost. Hover one to compare recorded values before and after effects. Missing stages, mitigation and damage over time stay unknown. The ring groups measured life loss by attacker, including an unknown group. Hover its sectors or use D-pad up/down to inspect sources. Small sectors can be easier to select using the pad. Life debits count observed positive losses, which can include several writes per attack. State IDs do not distinguish buffs from debuffs.
 
 ## Features
 

@@ -129,6 +129,15 @@ int main() {
 	Reset(); victim.id = 6;
 	(void)Write<&lifeWrite, true, 6>(&victim, 6, 200, 0); CHECK(writes == 1 && Drain().empty());
 	victim.id = 5; Stop(); (void)Write<&lifeWrite, true, 6>(&victim, 6, 100, 0); CHECK(writes == 2 && Drain().empty());
+	Reset();
+	parts = 0;
+	const int32_t cold = 400;
+	std::memcpy(block.data() + 0x34, &cold, 4);
+	CHECK(EffectsHook(nullptr, &attacker, &victim, block.data()) == 91);
+	events = Drain();
+	CHECK(events.size() == 2 && events.back().kind == Kind::Effects);
+	CHECK(events.back().damage.postByElement[3].value == cold && !events.back().life.lost.Confirmed());
+	CHECK(events.back().attacker.Confirmed() && !events.back().fatalSequence.Confirmed());
 	MutationTests();
 	std::cout << "native adapter originals, nested mutations, fractional flush, death ordering and identity tests passed\n";
 }

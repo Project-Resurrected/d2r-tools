@@ -18,7 +18,7 @@ template<class T> struct Field {
 	bool Confirmed() const noexcept { return evidence == Evidence::Confirmed; }
 };
 using Amount = Field<int32_t>;
-enum class Kind : uint8_t { Damage, Healing, Potion, Regen, Cost, State, Sample, Death, Other };
+enum class Kind : uint8_t { Damage, Healing, Potion, Regen, Cost, State, Sample, Death, Other, Effects };
 enum class Element : uint8_t { Physical, Fire, Lightning, Cold, Poison, Magic, Count };
 struct Unit {
 	uint32_t type = 0, id = 0, classId = 0;
@@ -111,7 +111,7 @@ inline void Account(Accounting& a, const Resource& r, Kind kind) noexcept {
 		return;
 	}
 	if (!r.before.Confirmed()) {
-		if (kind != Kind::Sample && kind != Kind::Death && kind != Kind::State) ++a.missingEndpoints;
+		if (kind != Kind::Sample && kind != Kind::Effects && kind != Kind::Death && kind != Kind::State) ++a.missingEndpoints;
 		gap(r.after.value);
 		return;
 	}

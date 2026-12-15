@@ -32,7 +32,7 @@ struct Reader {
 		} else {
 			uint64_t n = 0; const auto result = std::from_chars(text.data(), text.data() + text.size(), n);
 			uint64_t limit;
-			if constexpr (std::is_enum_v<T>) limit = std::is_same_v<T, Evidence> ? 2 : 8;
+			if constexpr (std::is_enum_v<T>) limit = std::is_same_v<T, Evidence> ? 2 : static_cast<uint64_t>(Kind::Effects);
 			else limit = std::numeric_limits<T>::max();
 			if (result.ec != std::errc{} || result.ptr != text.data() + text.size() || n > limit) { ok = false; return; }
 			value = static_cast<T>(n);

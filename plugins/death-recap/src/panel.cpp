@@ -256,8 +256,8 @@ std::string Layout() {
 	return o.str();
 }
 const char *KindName(Kind k) {
-	constexpr const char *names[]{"Damage", "Healing", "Potion", "Regeneration / net", "Resource cost", "State", "Sample", "Death", "Other"};
-	return names[std::min<size_t>(size_t(k), 8)];
+	constexpr const char *names[]{"Damage", "Healing", "Potion", "Regeneration / net", "Resource cost", "State", "Sample", "Death", "Other", "Effects calculation"};
+	return names[std::min<size_t>(size_t(k), 9)];
 }
 std::string Skill(const Event *e) {
 	return e && e->skill.Confirmed() ? "Ability unavailable (#" + std::to_string(e->skill.value) + ")" : "Ability unavailable";
@@ -312,7 +312,7 @@ void PresentSummary(const Report &r, const Summary &s, const std::vector<const S
 
 	Text("CardTitle", "Death Summary");
 	Text("CardTotal", "Lost " + MeasureText(s.actualLifeLost) + " Life in " + view::Seconds(duration) + " Seconds");
-	Text("CardTypes", "Damage Taken");
+	Text("CardTypes", s.separateEffects ? "After Effects" : "Damage Taken");
 	Text("CardAttackers", "Attackers");
 	Text("CardEffects", "Active Effects");
 	Text("CardCount", "Life Debits");
@@ -427,6 +427,7 @@ void Present(const Report *report, size_t page, bool preview) {
 	if (report) {
 		const auto &r = *report;
 		const auto s = Summarize(r);
+		if (s.separateEffects) Text("DamageTitle", "After Effects (" + view::Seconds(duration) + "s)");
 		if (preview && !r.areaName.empty()) Text("Context", "Synthetic preview | " + r.areaName);
 		if (!preview && !r.timeline.empty()) {
 			const auto &level = r.timeline.back().characterLevel;
@@ -570,7 +571,7 @@ void Present(const Report *report, size_t page, bool preview) {
 			std::string line = "-" + view::Seconds(r.deathMs - e.ms) + "s  " + KindName(e.kind);
 			if (e.life.before.Confirmed() || e.life.after.Confirmed()) line += "  | Life " + view::Value(e.life.before) + " > " + view::Value(e.life.after);
 			if (e.mana.before.Confirmed() || e.mana.after.Confirmed()) line += "  | Mana " + view::Value(e.mana.before) + " > " + view::Value(e.mana.after);
-			if (e.kind == Kind::Damage) line += "  | " + SourceName(r, e);
+			if (e.kind == Kind::Damage || e.kind == Kind::Effects) line += "  | " + SourceName(r, e);
 			details[0].push_back(std::move(line));
 		}
 		details[0].push_back(std::string(r.replicated ? "Replicated snapshots" : "Local capture") +

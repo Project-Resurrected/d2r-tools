@@ -81,6 +81,13 @@ int main() {
 	CHECK(!view::SummaryVisible(false, 0) && !view::SummaryVisible(false, 11));
 	CHECK(view::SummaryVisible(false, 5) && !view::SummaryVisible(true, 4));
 	CHECK(view::SummaryVisible(false, 1) && !view::SummaryVisible(true, 1));
+	hit.kind = Kind::Effects;
+	hit.damage.postByElement[3] = Confirm(500);
+	mixed.timeline.push_back(hit);
+	const auto withEffects = Summarize(mixed);
+	CHECK(withEffects.separateEffects == 1 && withEffects.damageEvents == summary.damageEvents);
+	CHECK(withEffects.postByElement[3].total == 500 && withEffects.actualLifeLost.total == 350);
+	CHECK(withEffects.post.total == summary.post.total && !KillingBlow(mixed));
 	Summary s;
 	s.postByElement[0] = {100, 1, 0};
 	s.postByElement[2] = {300, 1, 1};
