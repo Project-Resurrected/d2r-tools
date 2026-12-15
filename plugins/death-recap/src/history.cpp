@@ -127,7 +127,7 @@ bool Decode(const std::string& bytes, History& history) {
 		}
 		size_t nameCount = 0;
 		a(nameCount);
-		if (!a.ok || nameCount > 2048) return false;
+		if (!a.ok || nameCount > 4096) return false;
 		for (size_t j = 0; j < nameCount; ++j) {
 			NamedUnit name; a(name.unit.type); a(name.unit.id); a(name.unit.classId); a(name.bank); size_t size = 0; a(size);
 			if (!a.ok || size > 255 || name.bank < 1 || name.bank > 3) return false;

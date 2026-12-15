@@ -41,6 +41,7 @@ powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Plugin death-recap -Te
 | F8 | Show or hide the summary while dead, otherwise toggle the latest full recap |
 | Controller RB / LB while dead | Show / hide summary |
 | Controller D-pad up / down while dead | Cycle through sources and the combined breakdown |
+| Controller D-pad left / right while dead | Cycle through damage type tooltips |
 | Mouse | Click a section to expand/collapse; use Previous / Next for detail pages and Close to dismiss |
 | Mouse wheel / Home / End | Scroll the recap |
 | W / S | Select previous / next section |

@@ -131,7 +131,8 @@ void SummaryLayout() {
 			const int radius = 62 + j * 14;
 			const Rect r{view::RingX + int(radius * std::sin(angle)) - 8, view::RingY - int(radius * std::cos(angle)) - 8, 16, 16};
 			const auto n = std::to_string(i) + "_" + std::to_string(j);
-			Rectangle("CardArc" + n, r, {136, 124, 101}, 1., false);
+			Rectangle("CardArc" + n, r, {158, 146, 120}, 1., false);
+			Rectangle("CardShade" + n, r, {82, 76, 67}, 1., false);
 			Rectangle("CardLit" + n, r, {245, 202, 112}, 1., false);
 		}
 	}
@@ -142,7 +143,7 @@ void SummaryLayout() {
 	Art("CardStateBody", 1273, 546, "PANEL/Chronicle/Slot_List_XL", .57);
 	for (int i = 0; i < 4; ++i)
 		Label("CardState" + std::to_string(i), {1300, 548 + i * 52, 600, 52}, 31, White, "left", false);
-	Label("CardHint", {1300, 759, 597, 53}, 28, Gold, "left", false);
+	Label("CardHint", {1300, 759, 597, 53}, 30, Gold, "left", false);
 	Box("CardTip", {1880, 218, 650, 510}, false, .98);
 	for (int i = 0; i < 8; ++i)
 		Label("CardTip" + std::to_string(i), {1910, 242 + i * 57, 590, 54}, 32, i == 0 ? Gold : White, "left", false);
@@ -311,7 +312,9 @@ void PresentSummary(const Report &r, const Summary &s, const std::vector<const S
 	if (!summaryVisible) return;
 
 	Text("CardTitle", "Death Summary");
-	Text("CardTotal", "Lost " + MeasureText(s.actualLifeLost) + " Life in " + view::Seconds(duration) + " Seconds");
+	const bool incomplete = r.windowTruncated || r.sequenceGap || r.feedDropped;
+	const auto span = r.timeline.empty() ? duration : std::min(duration, r.deathMs - r.timeline.front().ms);
+	Text("CardTotal", "Life Lost  " + MeasureText(s.actualLifeLost) + "   |   " + view::Seconds(span) + "s" + (incomplete ? "   |   Partial window" : ""));
 	Text("CardTypes", s.separateEffects ? "After Effects" : "Damage Taken");
 	Text("CardAttackers", "Attackers");
 	Text("CardEffects", "Active Effects");
@@ -329,7 +332,9 @@ void PresentSummary(const Report &r, const Summary &s, const std::vector<const S
 		const bool gap = sector != view::Sector(sources, total, (i + 1) % view::RingSteps) && sector == view::Sector(sources, total, (i + view::RingSteps - 1) % view::RingSteps);
 		for (int j = 0; j < 3; ++j) {
 			const auto n = std::to_string(i) + "_" + std::to_string(j);
-			Visible("CardArc" + n, sector >= 0 && !gap && sector != focus);
+			const bool neutral = sector >= 0 && !gap && sector != focus;
+			Visible("CardArc" + n, neutral && sector % 2 == 0);
+			Visible("CardShade" + n, neutral && sector % 2 != 0);
 			Visible("CardLit" + n, sector >= 0 && !gap && sector == focus);
 		}
 	}
@@ -366,12 +371,15 @@ void PresentSummary(const Report &r, const Summary &s, const std::vector<const S
 		tip.push_back(SourceName(r, event) + (event.attacker.Confirmed() ? " #" + std::to_string(event.attacker.value.id) : ""));
 		tip.push_back("Life lost  " + MeasureText(source.life));
 		for (const auto type : view::DamageOrder)
-			if (source.elements[type].total > 0) tip.push_back(std::string(ElementNames[type]) + "  " + MeasureText(source.elements[type]));
+			if (source.elements[type].total > 0) tip.push_back(std::string(ElementNames[type]) + "  " + view::Number(source.elements[type].total) + (source.elements[type].unknown ? "*" : ""));
 		if (tip.size() == 2) tip.push_back("Types unavailable");
 	} else if (activeHover >= 100 && activeHover < 106) {
 		const auto type = view::DamageOrder[activeHover - 100];
-		tip = {std::string(ElementNames[type]) + " Damage", "Before effects  " + MeasureText(s.preByElement[type]),
-			   "After effects  " + MeasureText(s.postByElement[type]), "Mitigation unavailable", "Over time unavailable"};
+		auto stage = [](const Measure &m) {
+			return m.known ? view::Number(m.total) + (m.unknown ? "*" : "") : "--";
+		};
+		tip = {std::string(ElementNames[type]) + " Damage", "Before effects  " + stage(s.preByElement[type]),
+			   "After effects  " + stage(s.postByElement[type]), "Mitigation unavailable", "Over time unavailable"};
 	}
 	Visible("CardTip", !tip.empty());
 	Get("CardTip").rect.h = 54 + 57 * int(tip.size());
@@ -922,6 +930,13 @@ void Close() noexcept {
 void Input(uint32_t command) noexcept {
 	if (atDeath) {
 		if (!Open() && (command == 1 || command == 5)) Show();
+		if (summaryVisible && (command == 12 || command == 13)) {
+			const int row = activeHover >= 100 && activeHover < 106 ? activeHover - 100 : -1;
+			hover = activeHover = 100 + (row + (command == 12 ? 6 : 2)) % 7 - 1;
+			if (activeHover == 99) hover = activeHover = -1;
+			selectedSource = -1;
+			dirty = true;
+		}
 		if (summaryVisible && (command == 2 || command == 3)) {
 			hover = activeHover = -1;
 			selectedSource = (selectedSource + (command == 2 ? sourceCount + 1 : 2)) % (sourceCount + 1) - 1;

@@ -28,7 +28,7 @@ recap::Settings settings;
 recap::History history;
 recap::History previewHistory;
 bool previewActive = false;
-recap::Rolling<2048> rolling;
+recap::Rolling<4096> rolling;
 uint64_t lifeToken = UINT32_MAX, consumerToken = 0, clientSequence = 0;
 uint64_t reportedToken = 0;
 uint32_t epoch = 0, previousMode = 0;
