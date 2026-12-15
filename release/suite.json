@@ -60,6 +60,19 @@
         "The DLL is mod-scoped. Replace the original DLL at the same path when upgrading from RuffnecKk's release."
       ]
     },
+    "death-recap": {
+      "version": "0.1.0-alpha.2",
+      "validation": [
+        "Windows x64 Release build and six local CTest cases passed, including process exit and explicit cleanup.",
+        "Offline D2R 3.4 with D2RLoader 1.4.0-beta at 1920x1080 with PD2R companions. Two Hell games covered mouse and virtual controller entry, source and damage details, Continue, Ctrl+F8 and Escape.",
+        "One report per death, matching export after restart, clean harness stop and clean player exit. The DLL embeds the panel layout and default configuration."
+      ],
+      "limits": [
+        "Partial observations only. A busy fight reached the 4096-event limit. Missing source, skill, mitigation and killing-blow evidence stays unknown.",
+        "Load after gameplay plugins. Exclusive hooks can reduce coverage. Hit, mode, missile and heal paths were limited in the tested companion order.",
+        "TCP/IP, other resolutions, physical controllers, poison and Open Wounds attribution, Energy Shield and Crushing Blow remain unverified."
+      ]
+    },
     "dps-counter": {
       "version": "1.1.0",
       "validation": [

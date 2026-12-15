@@ -10,6 +10,7 @@ Tools and plugins for Diablo II: Resurrected, built on [D2RLoader](https://githu
 | [bind-and-summon](plugins/bind-and-summon) | 1.0.1 | Keeps your summons and bound demons between games; optional corpse-free skeletons. |
 | [cartographer](plugins/cartographer) | 0.1.3 | Opens generated maps from map items in mods configured for Cartographer. |
 | [cast-triggers](plugins/cast-triggers) | 1.2.0 | Triggers item skills after eligible spells and configured combat outcomes. |
+| [death-recap](plugins/death-recap) | 0.1.0-alpha.2 | Inspect measured damage and attackers while dead, then review the timeline after revival. Partial coverage. |
 | [dps-counter](plugins/dps-counter) | 1.1.0 | Damage per second you deal to monsters, just above the life globe. |
 | [left-click-auras](plugins/left-click-auras) | 0.1.1 | Runs an aura on the left skill beside the right skill's aura, with mouse or controller in single player or TCP/IP. |
 | [multispec](plugins/multispec) | 1.0.1 | Keeps several skill setups per character and switches between them in town, without a respec token. |

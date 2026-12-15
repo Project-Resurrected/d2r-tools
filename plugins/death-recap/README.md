@@ -1,6 +1,6 @@
 # Death Recap
 
-An unreleased D2RLoader plugin that records measured health and mana changes before your character dies and presents a native recap with local history. This is an alpha implementation with **partial coverage**, not a release or a claim of complete combat telemetry. Native UI refinement and narrow real-death/resurrection checks have passed on 3.4; the broader combat coverage matrix remains unverified.
+Death Recap records measured health and mana changes before your character dies. Open a summary on the death screen or review the timeline after revival. This first alpha has **partial coverage**. Missing events, attackers and damage types can leave gaps in the totals.
 
 ## At death
 
@@ -26,7 +26,7 @@ Joined clients have no authoritative game thread. They can produce clearly label
 
 ## Installation
 
-Use an isolated install for this alpha. Load Death Recap **after gameplay plugins** so those plugins get first choice of exclusive hooks. With PD2R, place `death-recap.dll` alongside the mod's companions in the mod's `d2rloader/plugins/` directory and check startup order and hook status. A game-wide copy can load too early. Remove duplicate copies. The recap supplies its own panel resources.
+Extract `death-recap.dll` from the zip into the isolated game's `d2rloader/plugins/` folder for standalone play. Load Death Recap **after gameplay plugins** so those plugins get first choice of exclusive hooks. With PD2R, instead place `death-recap.dll` alongside the mod's companions in the mod's `d2rloader/plugins/` directory and check startup order and hook status. A game-wide copy can load too early. Remove duplicate copies. The recap supplies its own panel resources.
 
 Build from the repository root against its pinned SDK:
 
@@ -60,13 +60,13 @@ Keyboard actions are rebindable in the loader. Controller summary controls work 
 
 ## Configuration
 
-The embedded defaults are consumed at load; restart after edits.
+The DLL includes the default configuration and panel layout. D2RLoader creates `death-recap.toml` in its config folder. Restart the game after editing it.
 
 | Setting under `[death-recap]` | Default | Meaning |
 |---|---|---|
 | `enabled` | `true` | Enable observations and presentation |
-| `window_seconds` | `10` | Rolling report window, clamped to 1â€“60 seconds |
-| `history_limit` | `20` | Maximum retained reports, clamped to 1â€“100 |
+| `window_seconds` | `10` | Rolling report window, range 1 to 60 seconds |
+| `history_limit` | `20` | Maximum retained reports, range 1 to 100 |
 
 Malformed settings retain their defaults. Reports and `latest-export.json` live under `%LOCALAPPDATA%/D2RLoader/death-recap/`, outside character saves. History uses a versioned numeric schema, atomic replacement and a 32 MiB disk limit; the oldest reports are omitted from disk if necessary. Missing/corrupt/unsupported history starts empty in memory and never changes a character. History format 2 preserves level and localized area context and reads earlier format-1 reports. An export contains raw resource units, field evidence, events, names and defenses; unavailable amounts use JSON null. Defense stats retain native stat units. Timestamps are monotonic process/boot-relative milliseconds, not wall-clock dates.
 
@@ -76,8 +76,6 @@ Always interpret totals as measured subtotals. Regeneration commits can combine 
 
 Source names are copied from active compiled tables and SDK localization; unavailable numeric localization uses the active `monstats:<Id>` key. Persisted names are owned by the report and do not change with the active mod. State capture is bounded and shows truncation. A lost feed event leaves a sequence gap; a saturated death marker is retried. Nested mutations are not added twice.
 
-Windows x64 DLL build and five host test executables (six cases) pass with the installed VS2019/MSVC 19.29 toolchain. The dump checker passes all 26 capture/UI/context witnesses. VS2022 is unavailable on this machine. Native UI checks include synthetic multi-element/healing reports and actual deaths, captured level/area context, repeated reports, dismissal, reopening, expansion, paging and resurrection. Validation details and remaining platform/input gaps are in [TESTING.md](TESTING.md).
-
-See [native implementation evidence](../../docs/reverse-engineering/death-recap-implementation.md), [static contracts](../../docs/reverse-engineering/death-recap-static.md), and [handoff](HANDOFF.md) for remaining acceptance work.
+Offline checks on D2R 3.4 with D2RLoader 1.4.0-beta covered two deaths, mouse and controller controls, keyboard reopening, history, export and restart at 1920x1080. TCP/IP and other resolutions remain unverified. See the [testing notes](https://github.com/synpoox/d2r-tools/blob/death-recap/v0.1.0-alpha.2/plugins/death-recap/TESTING.md) for the validation procedure.
 
 MIT licensed.
