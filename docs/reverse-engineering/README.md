@@ -12,6 +12,7 @@ A feature document that grows by one section per RE or game-check PR is split in
 
 ## Feature documents
 
+- [Death Recap](death-recap.md): capture architecture and live validation gate; [independently verified static contracts](death-recap-static.md) for damage, resources and player death; [native adapter implementation](death-recap-implementation.md) (Windows build, host tests, native UI refinement and [narrow real-death/resurrection checks](../../plugins/death-recap/TESTING.md)).
 - [Cast Triggers](cast-triggers.md) covers native unit-stat dispatch, Core callback admission, and cast and block runtime checks.
 
 - [Left Click Auras](left-click-auras.md): aura timer, skill selection, move-only clicks and controller confirmation.
