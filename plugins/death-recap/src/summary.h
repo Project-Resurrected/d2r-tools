@@ -23,11 +23,17 @@ inline UnitKey Key(const Field<Unit>& field) noexcept {
 	if (!field.Confirmed()) return std::nullopt;
 	return std::tuple{field.value.type, field.value.id, field.value.classId};
 }
+struct Source {
+	size_t first = 0;
+	Measure life, debit;
+	std::array<Measure, static_cast<size_t>(Element::Count)> elements {};
+};
 struct Summary {
 	uint64_t damageEvents = 0;
 	Measure pre, post, actualLifeLost, actualManaLost, overkill;
 	std::array<Measure, static_cast<size_t>(Element::Count)> preByElement {}, postByElement {};
-	std::map<UnitKey, Measure> lossByAttacker, lossByOrigin;
+	std::map<UnitKey, Source> sources;
+	std::map<UnitKey, Measure> lossByOrigin;
 	std::map<std::optional<uint32_t>, Measure> lossBySkill;
 };
 
@@ -35,7 +41,8 @@ struct Summary {
 // pre/post elemental amounts do not establish how much life each removed.
 inline Summary Summarize(const Report& report) {
 	Summary s;
-	for (const auto& e : report.timeline) {
+	for (size_t index = 0; index < report.timeline.size(); ++index) {
+		const auto& e = report.timeline[index];
 		if (e.kind != Kind::Damage) continue;
 		++s.damageEvents;
 		const Amount life = GrossKnown(e.life) ? e.life.lost : Amount{};
@@ -49,7 +56,13 @@ inline Summary Summarize(const Report& report) {
 			s.preByElement[i].Add(e.damage.preByElement[i]);
 			s.postByElement[i].Add(e.damage.postByElement[i]);
 		}
-		s.lossByAttacker[Key(e.attacker)].Add(life);
+		auto [it, inserted] = s.sources.try_emplace(Key(e.attacker));
+		auto& source = it->second;
+		if (inserted) source.first = index;
+		source.life.Add(life);
+		source.debit.Add(e.damage.post);
+		for (size_t i = 0; i < source.elements.size(); ++i)
+			source.elements[i].Add(e.damage.postByElement[i]);
 		s.lossByOrigin[Key(e.origin)].Add(life);
 		const auto skill = e.skill.Confirmed() ? std::optional<uint32_t>(e.skill.value) : std::nullopt;
 		s.lossBySkill[skill].Add(life);

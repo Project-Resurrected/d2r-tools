@@ -43,6 +43,20 @@ inline std::vector<std::string> Wrap(const std::vector<std::string> &lines) {
 	}
 	return result;
 }
+inline std::vector<const Source *> RankedSources(const Summary &s) {
+	std::vector<const Source *> rows;
+	for (const auto &[key, source] : s.sources)
+		rows.push_back(&source);
+	std::stable_sort(rows.begin(), rows.end(), [](const Source *a, const Source *b) {
+		return a->life.total > b->life.total;
+	});
+	return rows;
+}
+inline std::string RawResistance(const Defense &d, uint32_t id) {
+	for (size_t i = 0; i < std::min<size_t>(d.statCount, d.stats.size()); ++i)
+		if (d.stats[i].id == id && d.stats[i].amount.Confirmed()) return std::to_string(d.stats[i].amount.value) + "%";
+	return "--";
+}
 struct ElementRow {
 	size_t element;
 	int64_t amount;

@@ -8,6 +8,10 @@ An unreleased D2RLoader plugin that records measured health and mana changes bef
 - Native recap with a killing-blow summary, sorted elemental bars, a life step graph with healing markers, and three initially collapsed detail sections. Missing attribution and amounts remain explicitly unavailable.
 - Reopen the latest report, scroll and page its advanced telemetry, and retain bounded local history. Storage runs on a worker outside combat callbacks.
 
+When the killing blow is unknown, the top panel ranks up to three sources by measured life loss alongside raw resistances and the observed state count. Bars use all measured damage-event life loss as the denominator, including unknown sources. Open Attacker Details for every source, unit ID and observed damage type. The unknown group combines events without confirmed attacker identity. A source can be a projectile or other unit. It does not establish ownership or a fatal hit.
+
+Direct debit is the amount requested before life is clamped. It can differ from actual loss. Element percentages use only measured positive components after damage effects, before possible subsequent adjustments. Missing components are never filled from the debit, life change or resistance stats. An asterisk marks incomplete observations. A dash pair means a raw resistance was unavailable. State counts include all observed states, with a plus for truncation, and do not identify harmful effects.
+
 ## Requirements
 
 Target: D2R 3.3 (93847) and 3.4 (95032) under D2RLoader 1.3.1, engine image `0x6ab3782c`; offline and supported modded TCP/IP only. A smoke check passed on 3.4 at 1920x1080 with nine peer plugins; broader compatibility remains unverified. Each capture part uses independent signatures, byte guards and SDK mutation ownership; a mismatch leaves that part off. There is no version gate. No Battle.net support.
@@ -29,7 +33,7 @@ powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Plugin death-recap -Te
 | Input | Action |
 |---|---|
 | F8 | Dismiss or reopen latest recap |
-| Mouse | Click a section to expand/collapse; click Close to dismiss |
+| Mouse | Click a section to expand/collapse; use Previous / Next for detail pages and Close to dismiss |
 | Mouse wheel / Home / End | Scroll the recap |
 | W / S | Select previous / next section |
 | Enter | Expand / collapse selected section |

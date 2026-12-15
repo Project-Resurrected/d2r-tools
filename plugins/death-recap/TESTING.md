@@ -142,3 +142,9 @@ The existing capture still cannot prove all fatal links, elemental stages, proje
 state categories or effective resistance calculations. Unavailable values are explicit. Defense percentages are
 raw stat totals before difficulty penalties/caps, not a claim of effective resistances. These checks establish the
 native presentation and narrow real-death/resurrection behavior, not full telemetry coverage or release readiness.
+
+## Source breakdown check
+
+The reference video's 27-50 second sequence shows source rows beside defenses and effects, with per-source detail on demand. The plugin uses stock D2R widgets and keeps the life trace. An unlinked death uses measured loss rankings instead of assigning a killer. No game art from the reference is used.
+
+The presentation test separates two units of one class, fire and lightning components, an inferred attacker, missing amounts, excess debit and negative or unavailable resistances. These are constructed reports. They do not qualify live attribution. The slot check uses the packaged development DLL and an isolated save copy. Live results and private captures are tracked separately from host tests.

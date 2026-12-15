@@ -100,7 +100,19 @@ std::string Layout() {
 	Rectangle("HeaderRule", {500, 255, 1520, 2}, {100, 24, 21}, .65, false);
 	Label("Context", {160, 266, 2200, 58}, 39, White, "center", false);
 	Box("KillingFrame", {150, 0, 2220, 310});
-	Label("KillingTitle", {245, 28, 1300, 52}, 39);
+	Label("KillingTitle", {220, 24, 1350, 55}, 39, Gold);
+	for (int i = 0; i < 3; ++i) {
+		const auto n = std::to_string(i);
+		const int y = 86 + i * 65;
+		Label("Source" + n, {220, y, 615, 55}, 37);
+		Rectangle("SourceTrack" + n, {855, y + 18, 355, 22}, {44, 41, 36});
+		Rectangle("SourceBar" + n, {855, y + 18, 355, 22}, {151, 45, 34});
+		Label("Loss" + n, {1230, y, 300, 55}, 36, White, "right");
+	}
+	Label("ResistTitle", {1660, 24, 640, 55}, 37, Gold);
+	Label("ResistA", {1660, 86, 640, 55}, 32);
+	Label("ResistB", {1660, 151, 640, 55}, 32);
+	Label("States", {1660, 216, 640, 55}, 32, Muted);
 	Label("Attacker", {245, 90, 1320, 90}, 66, Gold);
 	Label("Ability", {245, 200, 1300, 68}, 41);
 	Rectangle("KillingDivider", {1600, 42, 2, 225}, Gold, .4);
@@ -158,6 +170,10 @@ std::string Layout() {
 			Label("Detail" + n + "_" + std::to_string(row), {220, y + 130 + row * 48, 2060, 48}, 33);
 	}
 	// The stock modal button supplies native texture, hover and pressed states.
+	for (const std::string action : {"Previous", "Next"})
+		Add(action, "ButtonWidget", {action == "Previous" ? 340 : 1630, 1715, 550, 112},
+			R"("filename":"PANEL/Modals/ModalButton","onClickMessage":"PanelManager:OpenPanel:death-recap/)" + action +
+				R"(","hoveredFrame":3,"pressedFrame":1,"disabledFrame":2,"textString":")" + action + R"(","pointSize":43,"textColor":"$FontColorWhite")", false);
 	Add("CloseButton", "ButtonWidget", {985, 1715, 550, 112},
 		R"("filename":"PANEL/Modals/ModalButton","onClickMessage":"PanelManager:OpenPanel:death-recap/Close","hoveredFrame":3,"pressedFrame":1,"disabledFrame":2,"textString":"Close","pointSize":48,"textColor":"$FontColorWhite")",
 		false);
@@ -229,6 +245,10 @@ void Present(const Report *report, size_t page, bool preview) {
 	Text("Title", "Death Recap");
 	Text("Died", "You Have Died");
 	Text("Context", preview ? "Synthetic preview - no character death" : "Character level and area unavailable");
+	for (int i = 0; i < 3; ++i) {
+		Visible("SourceTrack" + std::to_string(i), false);
+		Visible("SourceBar" + std::to_string(i), false);
+	}
 	Text("KillingTitle", "Killing Blow");
 	Text("FinalLabel", "Final Damage");
 	Text("OverkillLabel", "Overkill");
@@ -279,7 +299,47 @@ void Present(const Report *report, size_t page, bool preview) {
 				Visible("OverkillUnavailable", false);
 			}
 		}
+		const auto sources = view::RankedSources(s);
+		if (!fatal) {
+			for (const char *name : {"Attacker", "Ability", "FinalLabel", "FinalUnavailable", "FinalRule", "OverkillLabel", "OverkillUnavailable"})
+				Visible(name, false);
+			Text("KillingTitle", "Life Lost by Source   |   Killing blow unknown");
+			if (!s.actualLifeLost.total) Text("Source0", "No measured loss");
+			for (size_t i = 0; i < std::min<size_t>(3, sources.size()); ++i) {
+				const auto &source = *sources[i];
+				if (!source.life.total) break;
+				const auto n = std::to_string(i);
+				Text("Source" + n, SourceName(r, r.timeline[source.first]));
+				Text("Loss" + n, view::Number(source.life.total) + (source.life.unknown ? "*" : ""));
+				Visible("SourceTrack" + n, true);
+				auto &bar = Get("SourceBar" + n);
+				bar.visible = true;
+				bar.rect.w = std::max(1, int(355. * source.life.total / s.actualLifeLost.total));
+			}
+			const Defense empty{};
+			const auto &d = !r.timeline.empty() && r.timeline.back().kind == Kind::Death ? r.timeline.back().defense : empty;
+			Text("ResistTitle", "Raw Resistances");
+			Text("ResistA", "Fire " + view::RawResistance(d, 39) + "    Cold " + view::RawResistance(d, 43));
+			Text("ResistB", "Lightning " + view::RawResistance(d, 41) + "    Poison " + view::RawResistance(d, 45));
+			Text("States", d.stateEvidence == Evidence::Confirmed ? "Active states: " + std::to_string(d.stateCount) + (d.statesTruncated ? "+" : "")
+															  : "States unavailable");
+		}
 		const auto rows = view::Elements(s);
+		if (rows.empty()) {
+			Text("DamageEmpty", "Damage types unavailable");
+			Text("Element0", "Direct debit");
+			Text("Damage0", MeasureText(s.post));
+			Text("Element1", "Life lost");
+			Text("Damage1", MeasureText(s.actualLifeLost));
+			for (int i = 0; i < 2; ++i) {
+				const auto n = std::to_string(i);
+				Visible("Element" + n, true);
+				Visible("Damage" + n, true);
+				Move("Element" + n, 570 + 70 * i);
+				Move("Damage" + n, 570 + 70 * i);
+				Get("Damage" + n).rect.w = 600;
+			}
+		}
 		Visible("DamageEmpty", rows.empty());
 		const int rowHeight = rows.size() > 4 ? 44 : 72;
 		for (size_t i = 0; i < rows.size(); ++i) {
@@ -298,7 +358,7 @@ void Present(const Report *report, size_t page, bool preview) {
 			bar.rect.y = y + 14;
 			bar.rect.w = int(row.fraction * 270);
 		}
-		Text("DamageNote", "Measured subtotal | Life lost: " + MeasureText(s.actualLifeLost));
+		Text("DamageNote", rows.empty() ? "Measured subtotals only  |  * Partial source" : "Life lost: " + MeasureText(s.actualLifeLost) + "  |  * Partial data");
 		const int pixelStep = std::max(1, int(std::ceil(840 * uiScale / view::Graph::Columns)));
 		const size_t columns = std::clamp<size_t>(size_t(840 * uiScale / pixelStep), 1, view::Graph::Columns);
 		const int stroke = std::max(1, int(std::ceil(pixelStep / uiScale)));
@@ -390,14 +450,14 @@ void Present(const Report *report, size_t page, bool preview) {
 		details[1].push_back("Stat totals before difficulty penalties and caps; effective resistances unavailable.");
 		details[1].push_back("Unlisted absorption, block and avoidance outcomes: unavailable");
 		details[1].push_back("Partial evidence; no cause of death inferred from resistances alone.");
-		for (const auto &[key, measure] : s.lossByAttacker) {
-			std::string source = "Attribution unavailable";
-			for (const auto &e : r.timeline)
-				if (Key(e.attacker) == key) {
-					source = SourceName(r, e);
-					break;
-				}
-			details[2].push_back(source + " | actual life lost: " + MeasureText(measure));
+		for (const auto *source : sources) {
+			const auto &event = r.timeline[source->first];
+			std::string name = SourceName(r, event);
+			if (event.attacker.Confirmed()) name += " #" + std::to_string(event.attacker.value.id);
+			details[2].push_back(name + " | Life lost: " + MeasureText(source->life) + " | Direct debit: " + MeasureText(source->debit));
+			for (size_t i = 0; i < source->elements.size(); ++i)
+				if (source->elements[i].total > 0)
+					details[2].push_back(std::string("  ") + ElementNames[i] + " after effects: " + MeasureText(source->elements[i]));
 		}
 		for (const auto &[skill, measure] : s.lossBySkill)
 			details[2].push_back((skill ? "Ability #" + std::to_string(*skill) : "Ability unavailable") + " | actual life lost: " + MeasureText(measure));
@@ -417,7 +477,7 @@ void Present(const Report *report, size_t page, bool preview) {
 				details[2].push_back("Missile: id " + std::to_string(e.missile.value.id) + ", class " + std::to_string(e.missile.value.classId));
 		}
 		if (!modifiers) details[2].push_back("Attacker modifiers: unavailable");
-		details[2].push_back("Post-mitigation measured: " + MeasureText(s.post) + "; overkill: " + MeasureText(s.overkill));
+		details[2].push_back("Direct debit: " + MeasureText(s.post) + "; overkill: " + MeasureText(s.overkill));
 		for (size_t section = 0; section < 3; ++section) {
 			const auto lines = view::Wrap(details[section]);
 			const size_t pages = std::max<size_t>(1, (lines.size() + 5) / 6);
@@ -426,9 +486,12 @@ void Present(const Report *report, size_t page, bool preview) {
 			for (size_t i = 0; i < 6; ++i)
 				Text("Detail" + std::to_string(section) + "_" + std::to_string(i), first + i < lines.size() ? lines[first + i] : "");
 			Text("Detail" + std::to_string(section) + "_6",
-				 pages > 1 ? "Page " + std::to_string(std::min(page, pages - 1) + 1) + " / " + std::to_string(pages) + "  -  Page Up / Page Down" : "");
+				 pages > 1 ? "Page " + std::to_string(std::min(page, pages - 1) + 1) + " / " + std::to_string(pages) + "  -  Page Up / Down or LB / RB" : "");
 		}
 	}
+	const bool paging = report && nav.expanded[size_t(nav.focus)];
+	Visible("Previous", paging && page > 0);
+	Visible("Next", paging && page + 1 < Pages());
 	const char *titles[]{"Combat Timeline", "Your Defenses at Death", "Attacker Details"};
 	int y = 870;
 	for (int i = 0; i < 3; ++i) {
@@ -577,8 +640,8 @@ void WatchWheel() {
 D2RL::SharedEvents::UiMessageAction Message(const D2RL::PluginContext *, const D2RL::SharedEvents::UiMessageEvent *e, void *) noexcept {
 	if (!e || !e->target || !e->command || !e->text || std::strcmp(e->target, "PanelManager") || std::strcmp(e->command, "OpenPanel"))
 		return D2RL::SharedEvents::UiMessageAction::Continue;
-	constexpr const char *actions[]{"death-recap/Toggle0", "death-recap/Toggle1", "death-recap/Toggle2", "death-recap/Close"};
-	for (int i = 0; i < 4; ++i)
+	constexpr const char *actions[]{"death-recap/Toggle0", "death-recap/Toggle1", "death-recap/Toggle2", "death-recap/Close", "death-recap/Previous", "death-recap/Next"};
+	for (int i = 0; i < 6; ++i)
 		if (!std::strcmp(e->text, actions[i])) {
 			pending = i + 1;
 			return D2RL::SharedEvents::UiMessageAction::Consume;
@@ -679,6 +742,7 @@ void Input(uint32_t command) noexcept {
 	if (command == 3) nav.focus = (nav.focus + 1) % 3;
 	if (command == 2 || command == 3) {
 		keyboardFocus = true;
+		resetPage = true;
 		int y = 870 + nav.focus * 130;
 		for (int i = 0; i < nav.focus; ++i)
 			if (nav.expanded[size_t(i)]) y += 400;
@@ -731,7 +795,9 @@ void Update(const History &history, size_t selected, size_t &page, bool preview)
 		Close();
 		return;
 	}
-	if (command) {
+	if (command == 5 && page) --page;
+	if (command == 6 && page + 1 < Pages()) ++page;
+	if (command >= 1 && command <= 3) {
 		nav.Toggle(command - 1);
 		resetPage = true;
 		dirty = true;
