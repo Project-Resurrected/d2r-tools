@@ -15,3 +15,6 @@ and THIRD_PARTY_NOTICES.txt. No third-party loot filter implementation or assets
 Format references were the pinned Pyre Loot Filter 1.4.0 rev.0 README (release-2026.12.02.1)
 and the seven PD2R JSON inputs at b1fdc58f. The pinned license is proprietary.
 Distribution of a companion does not establish source reuse rights.
+
+The DLL load test is an original host fixture using the pinned SDK lifecycle callbacks. Its
+JSON, TOML and small table rows are synthetic. No game files or third-party fixtures are bundled.
