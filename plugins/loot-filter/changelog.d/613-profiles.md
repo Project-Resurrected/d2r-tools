@@ -1,1 +1,1 @@
-The development plugin checks the selected loot filter profile at startup.
+Show nearby filtered drops, optional beams and relative markers in a development overlay.

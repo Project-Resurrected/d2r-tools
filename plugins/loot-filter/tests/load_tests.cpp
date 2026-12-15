@@ -5,10 +5,21 @@
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <cstring>
 #include <stdexcept>
 
 namespace fs = std::filesystem;
 static std::string message;
+static D2RL::ConsoleCommandCallback invoke=nullptr;
+static bool registerCommand(const D2RL::PluginContext*,const D2RL::ConsoleCommandRegistration* c) noexcept {
+    invoke=c->callback;
+    return true;
+}
+static bool write(const D2RL::PluginContext* ctx,const char* data) noexcept {
+    std::ofstream out(ctx->pluginConfigPath);
+    out<<data;
+    return out.good();
+}
 
 static void capture(const D2RL::PluginContext*, const char* text) noexcept {
     message = text;
@@ -42,6 +53,8 @@ int main(int argc, char** argv) try {
     Fixture f;
     D2RL::PluginApi api{};
     api.apiSize = sizeof(api);
+    api.registerConsoleCommand=registerCommand;
+    api.writeConfig=write;
     api.logInfo = api.logWarn = api.logError = capture;
     D2RL::PluginContext ctx{};
     ctx.contextSize = sizeof(ctx);
@@ -76,6 +89,19 @@ int main(int argc, char** argv) try {
     std::ofstream(sidecar / "itemstatcost.txt") << "stale";
     std::ofstream(loose / "itemstatcost.txt") << "Stat\tID\tEnd\nstrength\t0\t0\n";
     verify("1 rules");
+    std::ofstream(f.profile.parent_path()/"second.json") << R"({"version":3,"rules":[{"show":{}},{"hide":{}}]})";
+    if (!load(&ctx) || !invoke) return 2;
+    auto run=[&](const char* args){
+        D2RL::ConsoleCommandContext c{};
+        c.contextSize=sizeof(c);
+        c.plugin=&ctx;
+        c.args=args;
+        c.argsLength=uint32_t(std::strlen(args));
+        return invoke(nullptr,&c,nullptr)==D2RL::ConsoleCommandResult::Handled;
+    };
+    if (!run("use second.json") || run("use ../escape.json") || run("use absent.json") || !run("icons")) return 3;
+    unload();
+    verify("2 rules");
     std::ofstream(f.own) << "[loot-filter]\nenabled = false\n";
     verify("0 rules");
     std::ifstream file(f.selected);

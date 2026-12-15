@@ -69,7 +69,29 @@ Stats readStats(const fs::path& excel) {
     return result;
 }
 
-Profile compile(const Json& doc, const Stats& stats) {
+bool StatTest::matches(const Item& item) const {
+    if (id == -1) {
+        int64_t minimum = INT64_MAX;
+        for (int resist : {39,41,43,45}) {
+            auto it = item.stats.find(resist);
+            minimum = std::min<int64_t>(minimum, it == item.stats.end() ? 0 : it->second);
+        }
+        return bounds.contains(minimum);
+    }
+    if (layers.empty()) return item.stats.contains(id) && bounds.contains(item.stats.at(id));
+    auto it = item.layers.find(id);
+    if (it == item.layers.end()) return false;
+    for (auto key : layers)
+        if (it->second.contains(key) && bounds.contains(it->second.at(key))) return true;
+    return false;
+}
+
+static int resolve(const Json& value, const Stats& names) {
+    if (value.is_string()) return statId(value.get<std::string>(), names);
+    return statId(std::to_string(integer(value)), names);
+}
+
+Profile compile(const Json& doc, const Stats& stats, const Stats& skills) {
     const auto version = integer(doc.at("version"));
     require(version >= 1 && version <= 3 && doc.at("rules").is_array(), "unsupported profile");
     Profile p;
@@ -97,8 +119,29 @@ Profile compile(const Json& doc, const Stats& stats) {
             else if (key == "identified") r.identified = v.get<bool>();
             else if (key == "ethereal") r.ethereal = v.get<bool>();
             else if (key == "stats") {
-                require(v.is_object() && !v.empty(), "invalid stats");
-                for (auto& [stat, test] : v.items()) r.stats.emplace_back(statId(stat, stats), range(test));
+                require((v.is_object() || v.is_array()) && !v.empty(), "invalid stats");
+                if (v.is_object()) {
+                    for (auto& [stat,test] : v.items()) r.stats.push_back({statId(stat,stats), range(test), {}});
+                    continue;
+                }
+                for (auto test : v) {
+                    require(test.is_object() && (test.contains("id") != test.contains("stat")), "expected id or stat");
+                    auto field = test.contains("id") ? "id" : "stat";
+                    auto id = test.at(field) == "allResist" ? -1 : resolve(test.at(field), stats);
+                    test.erase(field);
+                    StatTest predicate{id, {}, {}};
+                    for (auto selector : {"skill","tab"}) {
+                        if (!test.contains(selector)) continue;
+                        const bool skill = std::string_view(selector) == "skill";
+                        require((skill && id == 107) || (!skill && id == 188), "incompatible selector");
+                        for (auto& layer : test.at(selector))
+                            predicate.layers.push_back(skill ? resolve(layer, skills) : resolve(layer, {}));
+                        require(!predicate.layers.empty(), "empty selector");
+                        test.erase(selector);
+                    }
+                    predicate.bounds = range(test);
+                    r.stats.push_back(std::move(predicate));
+                }
             } else require(key=="code" || key=="baseName" || key=="itemType" || key=="rarity" ||
                            key=="tier", "unknown condition " + key);
         }
@@ -126,8 +169,7 @@ bool Rule::matches(const Item& i) const {
         !itemLevel.contains(i.itemLevel) || !sellPrice.contains(i.sellPrice)) return false;
     if (!types.empty() && std::none_of(i.types.begin(), i.types.end(),
         [&](auto& t){ return types.contains(t); })) return false;
-    for (auto& [id, bounds] : stats)
-        if (!i.stats.contains(id) || !bounds.contains(i.stats.at(id))) return false;
+    for (const auto& test : stats) if (!test.matches(i)) return false;
     return true;
 }
 
@@ -154,8 +196,12 @@ Profile selected(const fs::path& config, const fs::path& excel) {
         if (std::regex_match(line, std::regex(R"(^\s*enabled\s*=\s*false\s*(#.*)?$)"))) return {};
     }
     if (profile.empty()) return {};
-    std::ifstream input(config / "filter" / fs::u8path(profile));
+    return loadProfile(config / "filter" / fs::u8path(profile), Tables(excel));
+}
+
+Profile loadProfile(const fs::path& path, const Tables& tables) {
+    std::ifstream input(path);
     require(input.good(), "profile unavailable");
-    return compile(Json::parse(input), readStats(excel));
+    return compile(Json::parse(input), tables.stats, tables.skills);
 }
 }

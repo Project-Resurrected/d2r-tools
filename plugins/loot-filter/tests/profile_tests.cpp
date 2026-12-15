@@ -46,7 +46,30 @@ int main(int argc, char** argv) try {
         try { compile(Json::parse(bad)); } catch (const std::exception&) { continue; }
         check(false);
     }
+    auto layered=compile(Json::parse(R"({"version":3,"rules":[
+        {"hide":{"conditions":{"identified":true,"stats":[{"stat":"item_singleskill","skill":["Fire Ball",58],"gte":3}]}}},
+        {"hide":{"conditions":{"stats":[{"id":188,"tab":[0,2],"gte":3}]}}},
+        {"hide":{"conditions":{"stats":[{"stat":"allResist","gte":35}]}}}
+    ]})"),{{"item_singleskill",107}},{{"Fire Ball",47}});
+    Item roll{};
+    roll.layers[107][47]=3;
+    check(layered.evaluate(roll).visible);
+    roll.identified=true;
+    check(!layered.evaluate(roll).visible);
+    roll.layers[107][47]=2;
+    roll.layers[188][1]=3;
+    check(layered.evaluate(roll).visible);
+    roll.layers[188][0]=3;
+    check(!layered.evaluate(roll).visible);
+    roll.layers.clear();
+    for (int id:{39,41,43,45}) roll.stats[id]=35;
+    check(!layered.evaluate(roll).visible);
+    roll.stats[45]=34;
+    check(layered.evaluate(roll).visible);
     if (argc == 3) {
+        Tables tables(argv[2]);
+        check(tables.items.at("fla").baseName=="Flail" && tables.items.at("fla").types.contains("weap"));
+        check(tables.items.at("bwn").tier=="normal" && tables.skills.contains("Fire Ball"));
         auto stats = readStats(argv[2]);
         check(stats.at("strength") == 0);
         auto active = selected(argv[1], argv[2]);
@@ -61,6 +84,13 @@ int main(int argc, char** argv) try {
             auto first = p.evaluate(item);
             check(first.visible && first.style["dropSound"] == "Filter06" &&
                   first.style["minimapIcon"]["shape"] == "star");
+            for (auto code:{"fla","bwn"}) {
+                auto base=tables.items.at(code);
+                base.rarity="normal";
+                auto filename=f.path().filename().string();
+                if (filename=="pd2r-endgame.json" || filename=="pd2r-starter.json")
+                    std::cout<<code<<"="<<p.evaluate(base).visible<<" ";
+            }
             auto start = std::chrono::steady_clock::now();
             unsigned visible = 0;
             for (int n = 0; n < 100000; ++n) {

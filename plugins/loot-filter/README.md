@@ -1,28 +1,29 @@
 # Loot Filter (development)
 
-This client plugin checks the selected JSON at startup. It has no game rendering hooks yet.
-Keep it out of release packages and use only one filter DLL at a time.
+A client overlay for nearby drops. It adds a list, player-relative radar icons, optional beam markers
+and local FLAC notifications. It does not suppress native labels or models. The radar and beams use
+an estimated normal-zoom projection. Use a single filter DLL and keep this candidate out of release packages.
 
-Build with `tools/build.ps1 -Plugin loot-filter -Test`. CMake downloads the SHA-256 pinned
-[nlohmann/json 3.12.0](https://github.com/nlohmann/json/tree/v3.12.0) header (MIT).
-Pass a config directory and its matching Excel directory to `profile_tests.exe` to exercise
-the seven PD2R profiles locally. No game files are bundled.
+Build with `tools/build.ps1 -Plugin loot-filter -Test`. CMake verifies the SHA-256 of
+[nlohmann/json 3.12.0](https://github.com/nlohmann/json/tree/v3.12.0) (MIT). For external host checks,
+pass a profile config directory and matching Excel directory to profile_tests.exe.
 
-The validator reads a double-quoted `selected_filter = "filter/example.json"` in loot-filter.toml,
-falling back to pyre-lootfilter.toml when absent. It never writes either file.
-Provide itemstatcost.txt in the loose mod Excel folder or in the mod-root data/global/excel
-sidecar for packed installs. Numeric IDs work without a table.
+Place profiles under d2rloader/config/filter. Use `loot-filter list`, `loot-filter use example.json`,
+`loot-filter status`, `loot-filter on`, `loot-filter off` or `loot-filter reload` in the loader console.
+The commands `loot-filter sound`, `loot-filter icons` and `loot-filter beams` toggle their respective effects.
+Commands save a separate managed loot-filter.toml. A custom TOML is read-only. On first use the
+plugin looks for the old pyre-lootfilter.toml and its double-quoted selected_filter setting.
+A changed JSON reloads automatically unless auto_reload is false. Hold Ctrl or player-one LB to
+reveal hidden entries in the list. The plugin observes the modifier without consuming it.
 
-The host evaluator takes resolved item facts, including inherited types. It processes show/hide
-rules in order, stopping at the first match unless a v3 action sets `continue`. Styles merge by
-field. The optional `"lightBeam":{"color":"RGBA(255,160,0,1)","width":6,"height":80}`
-is a presentation request only. Revealing a hidden item does not qualify it for a beam.
+The loose mod data directory takes priority over the data directory beside the archive.
+For complete lookups provide weapons, armor, misc, itemtypes, skills and itemstatcost as tab-separated
+text under global/excel. Supply your own FLAC files in hd/global/sfx/item. No game assets are bundled.
+Show and hide actions are ordered. A v3 continue action merges presentation fields with subsequent
+matches. A show action may specify `"lightBeam":{"color":"RGBA(255,160,0,1)","width":6,"height":80}`.
 
 ## Release blockers
 
-Compare real v1/v2 filters, stat and skill syntax, and v3 continuation with the pinned reference.
-Exercise the six lookup tables and sounds in packed and loose games, including standalone.
-Verify native filter precedence, profile switching and reload, name and stack formatting, minimap
-and audio. Validate guarded client draw sites, more than 32 simultaneous labels, hidden models,
-keyboard and controller reveal, unchanged pickup and save state, beam placement and frame cost.
-Host timing excludes drawing and game reads. No PyreFly source or assets are included.
+Native label and model visibility, accurate projection, map integration, UI profile selection, full
+legacy compatibility, remote sessions, audio and packed and standalone gameplay require further work.
+No pickup, save or drop operations are performed. See TESTING.md and PROVENANCE.md.

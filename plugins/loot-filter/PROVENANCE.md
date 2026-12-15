@@ -18,3 +18,10 @@ Distribution of a companion does not establish source reuse rights.
 
 The DLL load test is an original host fixture using the pinned SDK lifecycle callbacks. Its
 JSON, TOML and small table rows are synthetic. No game files or third-party fixtures are bundled.
+
+The table, rendering, audio and runtime code and new fixtures are original. The new selector
+vocabulary comes from the seven external profile inputs at PD2R 9a436d1d. The known Flail and
+Bone Wand outcomes are from the public test report on PD2R PR 3447. Ground lookup patterns
+and field descriptions come from the MIT toolkit shared.inc and address registry at 39a33e97,
+the MIT Better XP Bar notes and independent read-only disassembly. No third-party implementation,
+art or audio was imported. Audio uses system Media Foundation and pad state uses Windows XInput.
