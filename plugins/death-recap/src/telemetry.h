@@ -27,7 +27,7 @@ struct Resource {
 	Amount before, after, lost, restored;
 };
 struct Damage {
-	Amount pre, post, overkill;
+	Amount pre, post, overkill, absorbOffer;
 	std::array<Amount, static_cast<size_t>(Element::Count)> preByElement {}, postByElement {};
 };
 struct Stat {
@@ -43,9 +43,28 @@ struct Defense {
 	Evidence stateEvidence = Evidence::Unavailable;
 	bool statesTruncated = false;
 };
+// Raw signed rates at the exact player regeneration calculation. Never
+// persist engine list pointers or equate a list creator with its last writer.
+struct TickLoss {
+	uint32_t state = 0;
+	int32_t raw = 0;
+	Field<Unit> source;
+	uint32_t start = 0, expiry = 0;
+};
+struct Tick {
+	uint32_t frame = 0;
+	int32_t rate = 0, gain = 0;
+	std::array<TickLoss, 8> losses {};
+	uint8_t count = 0;
+	bool measured = false;
+};
 struct Event {
+	Tick tick;
 	uint64_t session = 0, sequence = 0, ms = 0;
 	Kind kind = Kind::Other;
+	// Only the guarded direct life setter supplies commit-time evidence.
+	bool debitWitness = false;
+	bool firstHitLoss = false;
 	Evidence cause = Evidence::Unavailable;
 	Field<Unit> attacker, origin, missile;
 	Field<uint32_t> skill;
@@ -61,7 +80,16 @@ struct Event {
 struct Accounting {
 	std::optional<int32_t> first, last;
 	int64_t lost = 0, restored = 0, unresolvedNet = 0;
+	// Preserve both directions. An unobserved heal can cancel a net
+	// decrease numerically without making either transition disappear.
+	int64_t netDecreases = 0, netIncreases = 0;
 	uint64_t unresolvedTransitions = 0, missingEndpoints = 0;
+	void Unresolved(int64_t net) noexcept {
+		unresolvedNet += net;
+		if (net < 0) netDecreases -= net;
+		else netIncreases += net;
+		++unresolvedTransitions;
+	}
 	bool Reconciled() const noexcept {
 		return first && last && int64_t(*last) - *first == restored - lost + unresolvedNet;
 	}
@@ -83,7 +111,7 @@ struct Report {
 	std::vector<NamedUnit> names;
 	std::string areaName;
 	bool Complete() const noexcept {
-		return !windowTruncated && rejected == 0 && !sequenceGap && !boundaryUnconfirmed &&
+		return !replicated && !feedDropped && !windowTruncated && rejected == 0 && !sequenceGap && !boundaryUnconfirmed &&
 		       !deathResourcesUnconfirmed && life.Complete() && mana.Complete();
 	}
 };
@@ -100,8 +128,7 @@ inline void Account(Accounting& a, const Resource& r, Kind kind) noexcept {
 	auto gap = [&](int32_t value) {
 		if (!a.first) a.first = value;
 		if (a.last && *a.last != value) {
-			a.unresolvedNet += int64_t(value) - *a.last;
-			++a.unresolvedTransitions;
+			a.Unresolved(int64_t(value) - *a.last);
 		}
 		a.last = value;
 	};
@@ -120,8 +147,7 @@ inline void Account(Accounting& a, const Resource& r, Kind kind) noexcept {
 		a.lost += r.lost.value;
 		a.restored += r.restored.value;
 	} else {
-		a.unresolvedNet += net;
-		++a.unresolvedTransitions;
+		a.Unresolved(net);
 	}
 	a.last = r.after.value;
 }

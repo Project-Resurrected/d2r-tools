@@ -4,5 +4,4 @@
 namespace recap {
 bool InstallNames(const D2RL::PluginContext*) noexcept;
 void CopyNames(Report& report);
-std::string SourceName(const Report& report, const Event& event);
 }

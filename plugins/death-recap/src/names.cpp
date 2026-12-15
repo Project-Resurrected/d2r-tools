@@ -80,18 +80,16 @@ void CopyNames(Report& report) {
 			death.areaId.value < areas[death.dataBank.value].size())
 			report.areaName = areas[death.dataBank.value][death.areaId.value];
 	}
-	for (const auto& e : report.timeline) {
-		if (!e.attacker.Confirmed() || !e.dataBank.Confirmed() || e.attacker.value.type != 1 || e.dataBank.value >= names.size()) continue;
-		const auto unit = e.attacker.value; const auto bank = e.dataBank.value;
-		if (unit.classId >= names[bank].size() || names[bank][unit.classId].empty()) continue;
+	auto add = [&](const Event& e, const Field<Unit>& actor) {
+		if (!actor.Confirmed() || !e.dataBank.Confirmed() || actor.value.type != 1 || e.dataBank.value >= names.size()) return;
+		const auto unit = actor.value; const auto bank = e.dataBank.value;
+		if (unit.classId >= names[bank].size() || names[bank][unit.classId].empty()) return;
 		const auto found = std::find_if(report.names.begin(), report.names.end(), [&](const NamedUnit& n) { return n.bank == bank && n.unit.type == unit.type && n.unit.id == unit.id && n.unit.classId == unit.classId; });
 		if (found == report.names.end()) report.names.push_back({unit, bank, names[bank][unit.classId]});
+	};
+	for (const auto& e : report.timeline) {
+		add(e, e.attacker);
+		for (size_t j = 0; j < e.tick.count; ++j) add(e, e.tick.losses[j].source);
 	}
-}
-std::string SourceName(const Report& report, const Event& e) {
-	if (!e.attacker.Confirmed()) return "unknown";
-	const auto u = e.attacker.value;
-	if (e.dataBank.Confirmed()) for (const auto& n : report.names) if (n.bank == e.dataBank.value && n.unit.type == u.type && n.unit.id == u.id && n.unit.classId == u.classId) return n.text;
-	return "type " + std::to_string(u.type) + " row " + std::to_string(u.classId);
 }
 }

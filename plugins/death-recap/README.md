@@ -1,66 +1,89 @@
 # Death Recap
 
-Death Recap records measured health and mana changes before your character dies. Open a summary on the death screen or review the timeline after revival. This first alpha has **partial coverage**. Missing events, attackers and damage types can leave gaps in the totals.
+Inspect measured damage while your character is dead. The death screen starts with
+a chart button beside Continue. Opening the summary is always your choice.
 
-## At death
+## Controls
 
-Select the chart button beside Continue or press RB to show Death Summary. Select the chart again, use the red X or press LB to hide it. D2R retains its own Continue action. Neither death nor resurrection opens the summary automatically. Older `auto_open` settings are ignored. After revival use Ctrl+F8 for the full timeline, defenses and attacker pages.
+| Action | Mouse | Controller |
+|---|---|---|
+| Show the summary | Click the chart | RB |
+| Inspect an attacker | Hover a ring segment | D-pad up / down |
+| Inspect a damage type | Hover a damage bar | D-pad left / right |
+| Hide the summary | Click the chart or X | LB |
+| Continue | Click Continue or press Escape | Start |
 
-The six rows show observed damage components. When the heading reads **After Effects**, the window includes independent damage calculations. A calculation can occur without a life debit. The ring still counts only observed life lost. Hover one to compare recorded values before and after effects. Missing stages, mitigation and damage over time stay unknown. The ring groups measured life loss by attacker, including an unknown group. Hover its sectors or use D-pad up/down to inspect sources. Small sectors can be easier to select using the pad. Life debits count observed positive losses, which can include several writes per attack. State IDs do not distinguish buffs from debuffs.
+D2R handles resurrection. The panel closes on revival and cannot be reopened while alive.
+The plugin registers no keyboard bindings. Old saved bindings are left alone.
 
-## Features
+## Reading the report
 
-- Guarded local HP/mana commit and healing observations, separate regeneration endpoints, and one report per observed local death.
-- Native recap with a killing-blow summary, sorted elemental bars, a life step graph with healing markers, and three initially collapsed detail sections. Missing attribution and amounts remain explicitly unavailable.
-- Reopen the latest report, scroll and page its advanced telemetry, and retain bounded local history. Storage runs on a worker outside combat callbacks.
+The subtitle and attacker ring show gross HP lost to recorded hits and verified periodic damage. Healing
+between hits does not reduce this figure. Hits Taken counts each damaging hit
+once. Mana changes, blocked attacks and regeneration ticks add no hits.
+Attackers with the same localized name keep separate totals.
 
-When the killing blow is unknown, the full panel ranks up to three sources by measured life loss alongside raw resistances and the observed state count. Bars use all measured damage-event life loss as the denominator, including unknown sources. Open Attacker Details for every source, unit ID and observed damage type. The unknown group combines events without confirmed attacker identity. A source can be a projectile or other unit. It does not establish ownership or a fatal hit.
+**Damage Taken** lists the impact of each type **before overkill**. A 120-point
+hit against 85 HP contributes 120 to the bars, 85 to measured HP loss and 35
+to **Overkill**. The game caps the combined hit, so there is no applied split
+of those 85 HP across types. The panel shows Overkill only when positive.
+The game also clears a positive remainder below one HP. Type details list
+that amount separately. The panel uses whole HP, including in details. It balances
+rounding across type rows when all terms are available in whole points.
+A positive amount below one HP appears as `<1`. Only exports retain fractions.
 
-Direct debit is the amount requested before life is clamped. It can differ from actual loss. Element percentages use only measured positive components after damage effects, before possible subsequent adjustments. Missing components are never filled from the debit, life change or resistance stats. An asterisk marks incomplete observations. A dash pair means a raw resistance was unavailable. State counts include all observed states, with a plus for truncation, and do not identify harmful effects.
+The attacker's details follow the same rule. A missing component stays blank.
+When a complete split cannot be verified, the type tooltip identifies how much
+damage lacks a split. The export preserves the operands and the measured writes
+separately. An absorption offer alone cannot establish healing.
 
-## Requirements
+The initial poison component belongs to the impact. Subsequent ticks are
+measured separately. For example, a tick draining 4 HP while restoring 1 HP
+adds 4 to the subtitle even though the life orb falls by 3. The recap checks
+poison, burning and open wounds against the combined rate and observed HP.
+A refreshed effect can have a different attacker. Only confirmed sources get
+credit. A measured amount without a confirmed attacker still counts toward loss.
 
-Target: D2R 3.3 (93847) and 3.4 (95032) with the D2RLoader SDK, engine image `0x6ab3782c`; offline and supported modded TCP/IP only. Live checks used D2RLoader 1.4.0-beta on 3.4 at 1920x1080 with PD2R companions; broader compatibility remains unverified. Each capture part uses independent signatures, byte guards and SDK mutation ownership; a mismatch leaves that part off. There is no version gate. No Battle.net support.
+When a combined tick clips at a life limit, its individual applied amounts
+can be indeterminate. Unverified net drops appear separately in type details
+and do not enter gross totals. A full life orb or an unchanged orb alone
+cannot establish the damage or healing that took place.
 
-Joined clients have no authoritative game thread. They can produce clearly labeled **replicated snapshot** reports from a local living-to-dead transition; they cannot see individual authoritative hits. If the host lacks the native mode entry, it can retain measured debits and use the observed client death transition as the report boundary. When capture itself faults the fallback is snapshots only. Neither path claims full coverage.
+**Debuffs** shows supported harmful states confirmed at the transition to
+death. It does not infer an effect from a damage type or an earlier hit.
+State coverage depends on the active tables and reader. A blank list does
+not establish that the character was immune. Duration uses one decimal place.
+
+Hit counts cover recorded events only. The export flags a short recording, a
+cutoff between observations, a feed gap or an unknown death endpoint. The configured interval can extend
+before the first observation. Even an uninterrupted window only covers observed
+writers. Tested in offline single-player. A host needs the same authoritative
+local writes. Remote guests with only replicated snapshots have no proven hit
+counts or damage splits. No killing blow is inferred from timing.
 
 ## Installation
 
-Extract `death-recap.dll` from the zip into the isolated game's `d2rloader/plugins/` folder for standalone play. Load Death Recap **after gameplay plugins** so those plugins get first choice of exclusive hooks. With PD2R, instead place `death-recap.dll` alongside the mod's companions in the mod's `d2rloader/plugins/` directory and check startup order and hook status. A game-wide copy can load too early. Remove duplicate copies. The recap supplies its own panel resources.
+This build requires both the DLL and its matching HD death layout in the active mod.
+Back up any custom death layout before integrating. With the game closed:
 
-Build from the repository root against its pinned SDK:
+1. Put `death-recap.dll` in the mod's `d2rloader/plugins/` folder after gameplay plugins.
+   Keep only one copy. In a filename-ordered setup use `zz-death-recap.dll`.
+2. Merge the package's `mod/data/` folder into the mod's MPQ data tree. The layout
+   must resolve at `data/global/ui/layouts/youdiedmodalhd.json`. For a packed mod,
+   include it in the mod build. Never edit the base game archives.
+3. Restore the previous layout when removing this build.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Plugin death-recap -Test
-```
+The layout keeps D2R's death dialog, text, localized Continue button and resurrection
+message. It removes the blanket tint and positions the action row below the summary.
+The loader restricts plugin resources to their own namespace, so the DLL alone cannot
+replace the stock death layout. The frame uses installed game artwork. The ring is drawn from generated sprite segments.
 
-## Hotkeys
-
-| Input | Action |
-|---|---|
-| Ctrl+F8 | Show or hide the summary while dead, otherwise toggle the latest full recap |
-| Controller RB / LB while dead | Show / hide summary |
-| Controller D-pad up / down while dead | Cycle through sources and the combined breakdown |
-| Controller D-pad left / right while dead | Cycle through damage type tooltips |
-| Mouse | Click a section to expand/collapse; use Previous / Next for detail pages and Close to dismiss |
-| Mouse wheel / Home / End | Scroll the recap |
-| W / S | Select previous / next section |
-| Enter | Expand / collapse selected section |
-| Page Up / Page Down | Previous / next detail page |
-| Escape | Dismiss the living panel. While dead, D2R handles Continue. |
-| Controller D-pad up / down | Select previous / next section |
-| Controller A | Expand / collapse selected section |
-| Controller D-pad left / right | Scroll up / down |
-| Controller LB / RB | Previous / next detail page |
-| Controller B | Dismiss |
-
-To change the shortcut, open **Options > Controls** and find **Death Recap > Toggle latest death recap**. Existing installations keep saved bindings. If the action still shows F8 or is unbound, assign Ctrl+F8 or another unused shortcut to that action. Leave Controller QoL's aim toggle on F8. Avoid resetting all controls.
-
-Keyboard actions are rebindable in the loader. Controller summary controls work directly at death. The pinned SDK only supports switcher entries paired with inventory, so the plugin leaves that route available to inventory plugins. The remaining controller controls above apply to the full recap opened with Ctrl+F8.
+Use an isolated offline installation. Do not use Battle.net. Coverage varies with other
+plugins and available native hooks. TCP/IP and legacy graphics remain unverified.
 
 ## Configuration
 
-The DLL includes the default configuration and panel layout. D2RLoader creates `death-recap.toml` in its config folder. Restart the game after editing it.
+The DLL includes default settings and summary widgets. D2RLoader creates `death-recap.toml` in its config folder. Restart the game after editing it.
 
 | Setting under `[death-recap]` | Default | Meaning |
 |---|---|---|
@@ -68,14 +91,6 @@ The DLL includes the default configuration and panel layout. D2RLoader creates `
 | `window_seconds` | `10` | Rolling report window, range 1 to 60 seconds |
 | `history_limit` | `20` | Maximum retained reports, range 1 to 100 |
 
-Malformed settings retain their defaults. Reports and `latest-export.json` live under `%LOCALAPPDATA%/D2RLoader/death-recap/`, outside character saves. History uses a versioned numeric schema, atomic replacement and a 32 MiB disk limit; the oldest reports are omitted from disk if necessary. Missing/corrupt/unsupported history starts empty in memory and never changes a character. History format 2 preserves level and localized area context and reads earlier format-1 reports. An export contains raw resource units, field evidence, events, names and defenses; unavailable amounts use JSON null. Defense stats retain native stat units. Timestamps are monotonic process/boot-relative milliseconds, not wall-clock dates.
-
-## Coverage and validation
-
-Always interpret totals as measured subtotals. Regeneration commits can combine healing and persistent damage, so only their endpoints are reported. Other resource writers, poison/Open Wounds attribution, Crushing Blow, Energy Shield, costs, projectile abilities, pet ownership and attacker modifiers are not fully captured. Unknown sources/abilities and missing element stages stay explicit. A last hit alone never establishes a confirmed killing blow. Reconciled accounting does not establish complete capture.
-
-Source names are copied from active compiled tables and SDK localization; unavailable numeric localization uses the active `monstats:<Id>` key. Persisted names are owned by the report and do not change with the active mod. State capture is bounded and shows truncation. A lost feed event leaves a sequence gap; a saturated death marker is retried. Nested mutations are not added twice.
-
-Offline checks on D2R 3.4 with D2RLoader 1.4.0-beta covered two deaths, mouse and controller controls, keyboard reopening, history, export and restart at 1920x1080. TCP/IP and other resolutions remain unverified. See the [testing notes](https://github.com/synpoox/d2r-tools/blob/death-recap/v0.1.0-alpha.2/plugins/death-recap/TESTING.md) for the validation procedure.
+Malformed settings retain their defaults. Reports and `latest-export.json` live under `%LOCALAPPDATA%/D2RLoader/death-recap/`, outside character saves. History uses a versioned numeric schema, atomic replacement and a 32 MiB disk limit; the oldest reports are omitted from disk if necessary. Missing/corrupt/unsupported history starts empty in memory and never changes a character. History format 4 retains debit evidence, hit markers, absorption offers and periodic contributions. It also reads formats 1 through 3 without inferring missing evidence. An export contains raw resource units, field evidence, events, names and defenses; unavailable amounts use JSON null. Defense stats retain native stat units. Timestamps are monotonic process/boot-relative milliseconds, not wall-clock dates.
 
 MIT licensed.

@@ -1,7 +1,7 @@
 // Execute the production adapters against fake units and original functions.
 // No engine image, live process, game install, or code mutation is involved.
+#include "../src/controller.h"
 #include "../src/native.cpp"
-#include "../src/keyboard.h"
 #include <string_view>
 #include <iostream>
 #include <cstdlib>
@@ -84,26 +84,92 @@ void MutationTests() {
 	CHECK(!Hook(Mode, reinterpret_cast<void*>(ModeHook), &original)); CHECK(commits == before);
 	context = nullptr; mutations = nullptr;
 }
+void TestReplacement() {
+	RateSnapshot first, second;
+	first.valid = true; first.frame = 4110; first.count = 1;
+	first.lists[0] = {1, 2, 1, 46, 4024, 4274, 600};
+	second = first;
+	second.lists[0] = {1, 2, 1, 46, 4110, 4360, 840};
+	BindRate(rates.applied, first, second, 2, {{1, 47, 5}, Evidence::Confirmed});
+	CHECK(Components(second, -840).losses[0].source.value.id == 47);
+	++second.frame;
+	BindRate(rates.applied, second, second, 2, {{1, 46, 5}, Evidence::Confirmed});
+	CHECK(Components(second, -840).losses[0].source.value.id == 47);
+	second.lists[0].expiry++;
+	CHECK(!Components(second, -840).losses[0].source.Confirmed());
+	rates = {};
+}
 int main() {
-	const auto& reopen = KeyboardActions[0];
-	CHECK(std::string_view(reopen.id) == "reopen" && reopen.command == 1);
-	CHECK(reopen.primary.key == D2RL::Input::Key::F8 && reopen.primary.modifier == D2RL::Input::Modifier::Control);
-	for (const auto& key : KeyboardActions) {
-		CHECK(key.primary.key != D2RL::Input::Key::F8 || key.primary.modifier != D2RL::Input::Modifier::None);
-		if (key.command != 1) CHECK(key.primary.modifier == D2RL::Input::Modifier::None);
-	}
+	TestReplacement();
+	// RB goes down and up entirely between two UI updates.
+	PadEdges pad;
+	pad.Sample(XINPUT_GAMEPAD_RIGHT_SHOULDER);
+	pad.Sample(XINPUT_GAMEPAD_RIGHT_SHOULDER);
+	pad.Sample(0);
+	pad.Sample(XINPUT_GAMEPAD_DPAD_DOWN);
+	CHECK(pad.Take() == 5 && pad.Take() == 3 && pad.Take() == 0);
+	pad.Sample(XINPUT_GAMEPAD_START);
+	CHECK(!pad.Take());
+	pad.previous = XINPUT_GAMEPAD_RIGHT_SHOULDER;
+	pad.Sample(XINPUT_GAMEPAD_RIGHT_SHOULDER);
+	CHECK(!pad.Take());
 	recap::native::stat = FakeStat; lifeWrite = manaWrite = regenLifeWrite = regenManaWrite = FakeWrite;
 	healOriginal = FakeHeal; modeOriginal = FakeMode; effectsOriginal = FakeEffects; hitOriginal = FakeHit;
 	Reset();
 	CHECK((Write<&lifeWrite, true, 6>(&victim, 6, 0, 0) == 0x123456789abcdeffULL));
 	auto events = Drain(); CHECK(writes == 1 && events.size() == 2);
 	CHECK(events[1].life.lost.Confirmed() && events[1].life.lost.value == 300 && !events[1].attacker.Confirmed());
+	Reset();
+	std::array<uint8_t, 0x180> clock {};
+	void* clockPtr = clock.data();
+	std::memcpy(reinterpret_cast<uint8_t*>(&victim) + 0xd8, &clockPtr, sizeof(clockPtr));
+	rates.target = &victim;
+	rates.bank = 3;
+	rates.pending.rate = -20;
+	rates.pending.gain = 10;
+	rates.pending.count = 1;
+	rates.pending.losses[0] = {2, 30};
+	(void)Write<&regenLifeWrite, false, 6>(&victim, 6, 280, 0);
+	events = Drain();
+	CHECK(events.size() == 2 && events.back().tick.measured && events.back().life.lost.value == 30);
+	CHECK(events.back().life.restored.value == 10 && events.back().life.after.value == 280);
+	CHECK(!rates.target);
+	rates.target = &victim;
+	rates.pending = {};
+	rates.pending.gain = rates.pending.rate = 900;
+	(void)Write<&regenLifeWrite, false, 6>(&victim, 6, 1000, 0);
+	events = Drain();
+	CHECK(events.back().life.restored.value == 720 && GrossKnown(events.back().life));
 	Reset(); nestedHeal = true;
 	(void)Write<&lifeWrite, true, 6>(&victim, 6, 200, 0);
 	events = Drain(); CHECK(writes == 1 && heals == 1 && events.size() == 4);
 	CHECK(events[2].kind == Kind::Healing && events[2].life.restored.value == 10 && events[3].kind == Kind::Sample);
 	Reset(); (void)Write<&regenLifeWrite, false, 6>(&victim, 6, 350, 0);
 	events = Drain(); CHECK(events.size() == 2 && !events[1].life.lost.Confirmed() && !events[1].life.restored.Confirmed());
+	Reset();
+	attacker.type = 1; attacker.id = 9;
+	int32_t raw = 80, frost = 20, total = 100;
+	std::memcpy(block.data() + 0x18, &raw, 4);
+	std::memcpy(block.data() + 0x34, &frost, 4);
+	std::memcpy(block.data() + 0x134, &total, 4);
+	victim.stats[6] = 800;
+	CHECK(RecapLifeWrite(&victim, 6, 700, 0, nullptr, &attacker, block.data(), total) == 0x123456789abcdeffULL);
+	events = Drain();
+	CHECK(writes == 1 && events.size() == 2 && events[1].firstHitLoss && events[1].debitWitness);
+	CHECK(events[1].attacker.value.id == 9 && events[1].damage.postByElement[0].value == raw);
+	CHECK(events[1].damage.postByElement[3].value == frost && events[1].life.lost.value == total);
+	++depth;
+	Enter(nullptr, &attacker, &victim, block.data());
+	RecapLifeWrite(&victim, 6, 600, 0, nullptr, &attacker, block.data(), total);
+	RecapLifeWrite(&victim, 6, 500, 0, nullptr, &attacker, block.data(), total);
+	--depth;
+	events = Drain();
+	CHECK(events.size() == 4 && events[1].firstHitLoss && !events[3].firstHitLoss);
+	CHECK(events[1].life.lost.value == 100 && events[3].life.lost.value == 100);
+	RecapLifeWrite(&victim, 6, 450, 0, nullptr, &attacker, block.data(), total);
+	events = Drain();
+	CHECK(!events[1].debitWitness && !events[1].attacker.Confirmed() && writes == 4);
+	block.fill(0);
 	Reset(); attacker.type = 1; attacker.id = 9; int32_t attempted = 100; std::memcpy(block.data() + 0x134, &attempted, 4);
 	CHECK(HitHook(nullptr, &attacker, &victim, 23, block.data()) == 79);
 	events = Drain(); CHECK(writes == 2 && modes == 1 && hits == 1 && effects == 1);
@@ -126,6 +192,13 @@ int main() {
 	CHECK(events.back().characterLevel.Confirmed() && events.back().characterLevel.value == 99 && events.back().areaId.value == 108);
 	CHECK(events.back().defense.statCount == 16);
 	levelFromUnit = nullptr;
+	StateCount(3, 0);
+	stateBit = [](void*, int32_t id) noexcept -> int32_t { return id == 2 || id == 62; };
+	Event partial;
+	Snapshot(game.data(), &victim, partial);
+	CHECK(partial.defense.stateCount == 2 && partial.defense.states[0] == 2 && partial.defense.states[1] == 62);
+	CHECK(partial.defense.statesTruncated && partial.defense.stateEvidence == Evidence::Confirmed);
+	stateBit = nullptr;
 	CHECK(events.back().defense.stateCount == 16 && events.back().defense.statesTruncated && events.back().defense.stateEvidence == Evidence::Confirmed);
 	Reset();
 	for (unsigned i = 0; i < 2047; ++i) Emit(Sample(Get(&victim)));

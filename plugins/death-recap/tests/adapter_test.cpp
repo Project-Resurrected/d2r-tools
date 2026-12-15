@@ -44,6 +44,8 @@ int main() {
 	history[0].areaName = "The Chaos Sanctuary";
 	history[0].timeline.back().characterLevel = {92, Evidence::Confirmed};
 	history[0].timeline.back().areaId = {108, Evidence::Confirmed};
+	history[0].timeline[1].firstHitLoss = history[0].timeline[1].debitWitness = true;
+	history[0].timeline[1].damage.absorbOffer = Confirm(125);
 	const std::string bytes = Encode(history);
 	History loaded;
 	CHECK(Decode(bytes, loaded)); CHECK(Encode(loaded) == bytes);
@@ -52,7 +54,7 @@ int main() {
 	CHECK(loaded[0].life.lost == 1000 && loaded[0].mana.last == 500 && loaded[0].capturePartial && loaded[0].replicated && loaded[0].feedDropped == 3);
 	CHECK(!Decode(bytes.substr(0, bytes.size() - 30), loaded)); CHECK(loaded.size() == 1);
 	CHECK(!Decode(bytes + "trailing", loaded));
-	CHECK(!Decode("D2RRECAP3\n0\n", loaded));
+	CHECK(!Decode("D2RRECAP5\n0\n", loaded));
 	CHECK(!Decode("D2RRECAP1\n999999999\n", loaded));
 	// Reconstruct the previous wire format to prove existing reports still load.
 	std::istringstream current(bytes);
@@ -74,21 +76,38 @@ int main() {
 	}
 	std::getline(current, line);
 	legacy += line + "\n";
+	auto v2 = bytes.substr(0, size_t(current.tellg()));
+	v2.replace(0, 10, "D2RRECAP2\n");
 	while (std::getline(current, line)) {
 		std::istringstream eventFields(line);
 		fields.clear();
 		for (std::string token; eventFields >> token;)
 			fields.push_back(token);
-		CHECK(fields.size() > 4);
-		for (size_t i = 0; i + 4 < fields.size(); ++i)
+		CHECK(fields.size() > 9 && fields.back() == "0");
+		fields.pop_back();
+		for (size_t i = 0; i + 4 < fields.size(); ++i) v2 += fields[i] + " ";
+		v2 += "\n";
+		for (size_t i = 0; i + 8 < fields.size(); ++i)
 			legacy += fields[i] + " ";
 		legacy += "\n";
 	}
 	History old;
+	CHECK(Decode(v2, old));
+	CHECK(!old[0].timeline[1].firstHitLoss && !old[0].timeline[1].debitWitness);
 	CHECK(Decode(legacy, old));
 	CHECK(old.size() == 1 && old[0].areaName.empty() && !old[0].timeline.back().characterLevel.Confirmed());
 	CHECK(old[0].life.lost == history[0].life.lost && old[0].names[0].text == history[0].names[0].text);
 
+	auto tickHistory = history;
+	auto& periodic = tickHistory[0].timeline[1];
+	periodic.kind = Kind::Regen;
+	periodic.tick.measured = true;
+	periodic.tick.count = 1;
+	periodic.tick.rate = -periodic.life.lost.value;
+	periodic.tick.gain = periodic.life.restored.value;
+	periodic.tick.losses[0] = {2, periodic.life.lost.value, periodic.attacker, 12, 125};
+	CHECK(Decode(Encode(tickHistory), loaded));
+	CHECK(loaded[0].timeline[1].tick.measured && loaded[0].timeline[1].tick.losses[0].expiry == 125);
 	const auto json = Json(history[0]); CHECK(json.find("\"capture_partial\":true") != json.npos); CHECK(json.find("\"raw\":null") != json.npos);
 	CHECK(json.find("Source \\\"name\\\"\\u000a") != json.npos);
 	const auto folder = std::filesystem::temp_directory_path() / ("death-recap-unit-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));

@@ -1,4 +1,5 @@
 #include "history.h"
+#include "summary.h"
 #include <fstream>
 #include <sstream>
 #include <limits>
@@ -12,6 +13,7 @@ namespace recap {
 namespace {
 // A versioned numeric wire format, never a raw C++ structure or engine pointer.
 struct Writer {
+	bool ok = true;
 	std::ostringstream out;
 	template<class T> void operator()(T& value) {
 		if constexpr (std::is_signed_v<T>) out << static_cast<int64_t>(value);
@@ -42,7 +44,7 @@ struct Reader {
 template<class A, class T> void FieldWire(A& a, Field<T>& f) { a(f.value); a(f.evidence); }
 template<class A> void UnitWire(A& a, Field<Unit>& f) { a(f.value.type); a(f.value.id); a(f.value.classId); a(f.evidence); }
 template<class A> void ResourceWire(A& a, Resource& r) { FieldWire(a, r.before); FieldWire(a, r.after); FieldWire(a, r.lost); FieldWire(a, r.restored); }
-template <class A> void EventWire(A &a, Event &e, bool extended = true) {
+template <class A> void EventWire(A &a, Event &e, bool extended = true, bool commit = true, bool periodic = true) {
 	a(e.session); a(e.sequence); a(e.ms); a(e.kind); a(e.cause);
 	UnitWire(a, e.attacker); UnitWire(a, e.origin); UnitWire(a, e.missile); FieldWire(a, e.skill); FieldWire(a, e.fatalSequence); FieldWire(a, e.dataBank);
 	FieldWire(a, e.maxLife); FieldWire(a, e.maxMana);
@@ -57,6 +59,23 @@ template <class A> void EventWire(A &a, Event &e, bool extended = true) {
 	if (extended) {
 		FieldWire(a, e.characterLevel);
 		FieldWire(a, e.areaId);
+	}
+	if (commit) { a(e.debitWitness); a(e.firstHitLoss); FieldWire(a, e.damage.absorbOffer); }
+	if (periodic) {
+		a(e.tick.count);
+		if (e.tick.count > e.tick.losses.size()) { a.ok = false; return; }
+		if (!e.tick.count) return;
+		a(e.tick.frame); a(e.tick.rate); a(e.tick.gain);
+		int64_t loss = 0;
+		for (size_t i = 0; i < e.tick.count; ++i) {
+			auto& l = e.tick.losses[i];
+			a(l.state); a(l.raw); UnitWire(a, l.source); a(l.start); a(l.expiry);
+			if (l.raw <= 0 || (l.state != 2 && l.state != 62 && l.state != 115)) a.ok = false;
+			loss += l.raw;
+		}
+		if (e.kind != Kind::Regen || !GrossKnown(e.life) || e.life.lost.value != loss ||
+		    e.life.restored.value != e.tick.gain) a.ok = false;
+		e.tick.measured = a.ok;
 	}
 }
 template<class A> void ReportWire(A& a, Report& r) {
@@ -89,7 +108,7 @@ void StringJson(std::ostream& o, const std::string& text) {
 }
 std::string Encode(const History& history) {
 	Writer a;
-	a.out << "D2RRECAP2\n" << history.size() << '\n';
+	a.out << "D2RRECAP4\n" << history.size() << '\n';
 	for (auto r : history) {
 		ReportWire(a, r);
 		a.out << r.areaName.size() << ' ';
@@ -102,7 +121,7 @@ std::string Encode(const History& history) {
 			a.out << '\n';
 		}
 		a.out << r.timeline.size() << '\n';
-		for (auto& e : r.timeline) { EventWire(a, e); a.out << '\n'; }
+		for (auto& e : r.timeline) { EventWire(a, e); if (!a.ok) return {}; a.out << '\n'; }
 	}
 	return a.out.str();
 }
@@ -110,12 +129,12 @@ bool Decode(const std::string& bytes, History& history) {
 	if (bytes.size() > 32 * 1024 * 1024) return false;
 	Reader a {std::istringstream(bytes)};
 	std::string magic; size_t count = 0; a.in >> magic >> count;
-	if (!a.in || (magic != "D2RRECAP1" && magic != "D2RRECAP2") || count > 100) return false;
+	if (!a.in || (magic != "D2RRECAP1" && magic != "D2RRECAP2" && magic != "D2RRECAP3" && magic != "D2RRECAP4") || count > 100) return false;
 	History loaded;
 	for (size_t i = 0; i < count; ++i) {
 		Report r;
 		ReportWire(a, r);
-		if (magic == "D2RRECAP2") {
+		if (magic != "D2RRECAP1") {
 			size_t length = 0;
 			a(length);
 			if (!a.ok || length > 1024) return false;
@@ -140,7 +159,7 @@ bool Decode(const std::string& bytes, History& history) {
 		uint64_t sequence = 0, ms = 0;
 		for (size_t j = 0; j < events; ++j) {
 			Event e;
-			EventWire(a, e, magic == "D2RRECAP2");
+			EventWire(a, e, magic != "D2RRECAP1", magic == "D2RRECAP3" || magic == "D2RRECAP4", magic == "D2RRECAP4");
 			if (!a.ok || e.session != r.session || e.sequence <= sequence || e.ms < ms ||
 				e.defense.statCount > 16 || e.defense.stateCount > 16 ||
 				(j + 1 != events && e.kind == Kind::Death)) return false;
@@ -191,7 +210,7 @@ History LoadHistory(const std::filesystem::path& path, size_t retention, bool& w
 }
 std::string Json(const Report& r) {
 	std::ostringstream o;
-	o << "{\"schema\":2,\"resource_units\":\"1/256\",\"defense_units\":\"native stat units\",\"session\":" << r.session << ",\"death_ms\":" << r.deathMs
+	o << "{\"schema\":3,\"resource_units\":\"1/256\",\"defense_units\":\"native stat units\",\"session\":" << r.session << ",\"death_ms\":" << r.deathMs
 	  << ",\"window_start_ms\":" << r.windowStartMs << ",\"capture_partial\":" << (r.capturePartial ? "true" : "false")
 	  << ",\"replicated\":" << (r.replicated ? "true" : "false") << ",\"feed_dropped\":" << r.feedDropped << ",\"window_truncated\":" << r.windowTruncated
 	  << ",\"sequence_gap\":" << r.sequenceGap << ",\"boundary_unconfirmed\":" << r.boundaryUnconfirmed
@@ -202,7 +221,26 @@ std::string Json(const Report& r) {
 		if (i) o << ',';
 		const auto& n = r.names[i]; o << "{\"type\":" << n.unit.type << ",\"id\":" << n.unit.id << ",\"class_id\":" << n.unit.classId << ",\"bank\":" << n.bank << ",\"text\":"; StringJson(o, n.text); o << '}';
 	}
-	o << "],\"timeline\":[";
+	const auto summary = Summarize(r);
+	o << "],\"measured\":{\"lost_raw\":";
+	if (summary.actualLifeLost.known) o << summary.actualLifeLost.total; else o << "null";
+	o << ",\"verified_impact_raw\":";
+	if (summary.impact.total) o << summary.impact.total; else o << "null";
+	o << ",\"verified_excess_raw\":";
+	if (summary.impact.total) o << summary.impact.excess; else o << "null";
+	o << ",\"verified_flush_raw\":";
+	if (summary.impact.total) o << summary.impact.flush; else o << "null";
+	o << ",\"hits\":"; if (summary.hits) o << summary.hits; else o << "null";
+	o << ",\"untyped_raw\":";
+	if (summary.actualLifeLost.known) o << summary.untyped; else o << "null";
+	o << ",\"unattributed_raw\":";
+	if (summary.actualLifeLost.known) o << summary.noAttacker; else o << "null";
+	o << ",\"restored_raw\":";
+	if (r.life.restored) o << r.life.restored; else o << "null";
+	o << ",\"net_decreases_raw\":" << r.life.netDecreases << ",\"net_increases_raw\":" << r.life.netIncreases
+	  << ",\"partial_window\":" << PartialWindow(r) << ",\"uncertain_hits\":" << summary.uncertainHits
+	  << ",\"unresolved_net_raw\":" << r.life.unresolvedNet
+	  << ",\"unresolved_transitions\":" << r.life.unresolvedTransitions << "},\"timeline\":[";
 	bool comma = false;
 	for (const auto& e : r.timeline) {
 		if (comma) o << ','; comma = true;
@@ -222,7 +260,30 @@ std::string Json(const Report& r) {
 			o << (pre ? ",\"pre_elements\":[" : ",\"post_elements\":["); bool sep = false;
 			for (const auto& f : pre ? e.damage.preByElement : e.damage.postByElement) { if (sep) o << ','; sep = true; AmountJson(o, f); } o << ']';
 		}
-		o << ",\"defense\":[";
+		o << ",\"debit_witness\":" << e.debitWitness << ",\"first_hit_loss\":" << e.firstHitLoss;
+		o << ",\"absorb_offer\":"; AmountJson(o, e.damage.absorbOffer);
+		if (e.tick.measured) {
+			o << ",\"frame\":" << e.tick.frame << ",\"rate_raw\":" << e.tick.rate << ",\"periodic\":[";
+			for (size_t i = 0; i < e.tick.count; ++i) {
+				const auto& l = e.tick.losses[i];
+				if (i) o << ',';
+				o << "{\"state\":" << l.state << ",\"loss_raw\":" << l.raw << ",\"source\":";
+				UnitJson(o, l.source);
+				o << ",\"start_frame\":";
+				if (l.start) o << l.start; else o << "null";
+				o << ",\"expiry_frame\":" << l.expiry << '}';
+			}
+			o << ']';
+		}
+		const auto applied = Applied(e);
+		o << ",\"untyped_raw\":";
+		if (!r.replicated && e.kind == Kind::Damage && GrossKnown(e.life)) o << applied.untyped; else o << "null";
+		o << ",\"applied_elements\":[";
+		for (size_t i = 0; i < applied.elements.size(); ++i) {
+			if (i) o << ',';
+			AmountJson(o, r.replicated ? Amount{} : applied.elements[i]);
+		}
+		o << "],\"defense\":[";
 		for (size_t i = 0; i < e.defense.statCount; ++i) { if (i) o << ','; const auto& s = e.defense.stats[i]; o << "{\"id\":" << s.id << ",\"layer\":" << s.layer << ",\"amount\":"; AmountJson(o, s.amount); o << '}'; }
 		o << "],\"states_evidence\":" << int(e.defense.stateEvidence) << ",\"states\":[";
 		for (size_t i = 0; i < e.defense.stateCount; ++i) { if (i) o << ','; o << e.defense.states[i]; }

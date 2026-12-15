@@ -170,3 +170,29 @@ as execute-read and flush the instruction cache before publishing any patch.
 Retain published relays through loader rollback. Window subclass removal runs
 on its owner thread. If removal cannot be confirmed, disable handling and
 retain a module reference so the forwarding callback remains mapped.
+
+## Direct commit and periodic evidence
+
+The pinned SDK does not expose final component operands or accepted tick
+contributions. See the [register and clamp analysis](../../plugins/death-recap/HANDOFF.md).
+DirectCommit matches the guarded life setter at 0x44d093 on the inspected
+images. The Win64 adapter forwards its arguments and snapshots R15, R14,
+RDI and EBX for the game, attacker, damage block and debit. Reject a changed
+setter target. The combined clamp has no per-element applied ordering.
+
+On 69a774a9, TickRate guards the stat 74 getter at 0x42e657 and LifeRegen
+the setter at 0x42e6d1. Read the frame at game +0x170. Inspect the base list
+and its +0x90 and +0x98 chains using bounded +0x68 links. The layer-zero
+entries at +0x30 have stride 16 and count at +0x38. Reconcile the signed
+rate before using state 2, 62 or 115. Ownership for poison and burn requires
+a matching loader export at the guarded application calls (0x44d21a,
+0x44d262, 0x44d380 and 0x44d27f). An unchanged creator is insufficient.
+Track the changed list, current frame (stat 84), rate and expiry. Do not
+persist process addresses. A missing application hook leaves attribution
+unavailable. Wound lists require matching owner type and instance in the same
+life. Verify these contracts again for each game and loader update.
+
+A shield animation can update stat 95, but the eligibility checks at
+the block animation path exclude some outcomes. The timestamp cannot count
+all blocks. Hits Taken only counts an isolated positive life debit once per
+observed hit. Do not turn a zero-damage calculation into a blocked hit.
