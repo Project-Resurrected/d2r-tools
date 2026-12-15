@@ -76,9 +76,8 @@ Back up any custom death layout before integrating. With the game closed:
 1. Put `death-recap.dll` in the mod's `d2rloader/plugins/` folder after gameplay plugins.
    Keep only one copy. In a filename-ordered setup use `zz-death-recap.dll`.
 2. Merge the package's `mod/data/` folder into the mod's MPQ data tree. The layout
-   must resolve at `data/global/ui/layouts/youdiedmodalhd.json`. Use a loose mod data tree.
-   The panel stays off if it cannot verify the matching layout, including
-   packed archives. Never edit the base game archives.
+   must resolve at `data/global/ui/layouts/youdiedmodalhd.json`. For a packed mod, include the same relative path
+   in the MPQ. The panel stays off without the matching HD layout. Never edit the base game archives.
 3. Restore the previous layout when removing this build.
 
 The layout keeps D2R's death dialog, text, localized Continue button and resurrection

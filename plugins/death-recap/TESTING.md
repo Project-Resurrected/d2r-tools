@@ -3,9 +3,9 @@
 ## Local checks
 
 Run `tools/build.ps1 -Plugin death-recap -Test` on Windows. Confirm CTest runs
-the core, adapter, native and view executables plus both modes of the exit
+the core, adapter, native, layout and view executables plus both modes of the exit
 executable. Compilation alone misses assertions. The native test checks relay
-targets and execute-read protection. The adapter checks that an unreadable or
+targets and execute-read protection. The layout test checks current and stale loose and compressed MPQ entries. The adapter checks that an unreadable or
 unsupported history cannot be overwritten.
 
 The exit fixture loads the built DLL with a stub host. It exits the process after

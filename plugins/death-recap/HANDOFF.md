@@ -107,3 +107,37 @@ a classified state is counted only if the full uncapped signed sum agrees.
 Application frame, list identity, rate and expiry must agree before source
 credit. Without an engine link to the death transition, fatal_sequence stays
 unavailable even if the last debit reduced life to zero.
+
+## Guest transport boundary
+
+NetworkService has a peer handle, getPeerPlayer and sendToClient. The LAN
+meter authenticates an inventory item against a unique host unit. It needs
+a nonempty inventory and the extra native inventory lookup. Its ledger is
+outgoing damage. It has no incoming per-life record to query. The pinned
+SDK exposes no final per-player damage or regeneration event. Newer combat
+callbacks still precede the combined debit and timed-state acceptance.
+Gameplay lifecycle includes local readiness and resurrection, but no
+authoritative remote death transaction. A safe relay needs a separate
+host ledger for each victim, authenticated peer binding across death and
+a session and life generation on each reply. Never send the local report
+or trust a player id supplied by a client.
+
+## Controlled tick checks
+
+Two same-frame poison offers left the same rate, start and expiry. The
+second observation could not distinguish rejection from replacement.
+Twenty reconciled ticks at 8,600 raw units contributed 172,000 raw poison
+with no proven attacker. Binding::SameFrame marked every one of them.
+In a later tick the engine combined +128 regeneration with -8,600 poison
+and two independent -62 wounds. The result of -8,596 applied to 2,025
+life clamped to 256, a net drop of 1,769. No per-source debit survived.
+Keep that net drop separate from gross subtotals. A second test with
+staggered offers and wounds had no unassigned damage.
+
+## Layout and packaging
+
+The active mod directory can be the MPQ itself. Read the loose tree or
+open that archive read-only with the pinned StormLib build. The layout
+marker and native Continue action are required. The summary remains off
+on a missing or incompatible layout. Keep the HD layout at its exact
+release-files path when staging either format.

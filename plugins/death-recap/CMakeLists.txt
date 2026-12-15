@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.29)
-project(death_recap LANGUAGES CXX RC ASM_MASM)
+project(death_recap LANGUAGES C CXX RC ASM_MASM)
 
 set(D2RL_SDK_DIR "" CACHE PATH "D2RLoader PluginSDK directory")
 if(NOT D2RL_SDK_DIR)
@@ -10,9 +10,25 @@ set(D2RLPLUGIN_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
 add_subdirectory(${D2RL_SDK_DIR} PluginSDK EXCLUDE_FROM_ALL)
 
-add_library(death_recap SHARED src/plugin.cpp src/native.cpp src/debit.asm src/panel.cpp src/names.cpp src/history.cpp src/log.cpp src/death-recap.rc)
+# Use the same static, read-only MPQ reader as the standalone mod.
+include(FetchContent)
+set(STORM_UNICODE ON)
+set(STORM_SKIP_INSTALL ON)
+set(STORM_USE_BUNDLED_LIBRARIES ON)
+FetchContent_Declare(stormlib
+    URL https://codeload.github.com/ladislav-zezula/StormLib/zip/44ebfbfc109d76e2a85bbd5d8b0c949df7e65c6f
+    URL_HASH SHA256=f41099372958a149134751090047105d75020f5c0ad0003505151b4b5d6c2fac)
+FetchContent_MakeAvailable(stormlib)
+if(MSVC)
+    set_property(TARGET storm PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded")
+    file(TO_NATIVE_PATH "${stormlib_SOURCE_DIR}" _storm_root)
+    target_compile_options(storm PRIVATE /Brepro "/d1trimfile:${_storm_root}")
+endif()
+
+add_library(death_recap SHARED src/plugin.cpp src/native.cpp src/debit.asm src/panel.cpp src/layout.cpp src/names.cpp src/history.cpp src/log.cpp src/death-recap.rc)
 target_compile_features(death_recap PRIVATE cxx_std_20)
-target_link_libraries(death_recap PRIVATE D2RLPlugin::D2RLPlugin user32 comctl32 Xinput9_1_0)
+target_link_libraries(death_recap PRIVATE D2RLPlugin::D2RLPlugin user32 comctl32 Xinput9_1_0 StormLib::storm)
+set_source_files_properties(src/layout.cpp PROPERTIES COMPILE_DEFINITIONS "UNICODE;_UNICODE")
 set_target_properties(death_recap PROPERTIES OUTPUT_NAME "death-recap")
 d2rlplugin_embed_config(TARGET death_recap FILE death-recap.toml)
 if(MSVC)
@@ -64,3 +80,12 @@ foreach(mode exit cleanup)
 	add_test(NAME death_recap_${mode} COMMAND death_recap_exit_tests $<TARGET_FILE:death_recap> ${mode})
 	set_tests_properties(death_recap_${mode} PROPERTIES TIMEOUT 15)
 endforeach()
+
+add_executable(death_recap_layout_tests tests/layout_test.cpp src/layout.cpp)
+target_compile_features(death_recap_layout_tests PRIVATE cxx_std_20)
+target_compile_definitions(death_recap_layout_tests PRIVATE UNICODE _UNICODE)
+target_include_directories(death_recap_layout_tests PRIVATE src)
+target_link_libraries(death_recap_layout_tests PRIVATE D2RLPlugin::D2RLPlugin StormLib::storm)
+set_property(TARGET death_recap_layout_tests PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded")
+add_test(NAME death_recap_layout_tests COMMAND death_recap_layout_tests
+    "${CMAKE_CURRENT_SOURCE_DIR}/mod/data/global/ui/layouts/youdiedmodalhd.json")

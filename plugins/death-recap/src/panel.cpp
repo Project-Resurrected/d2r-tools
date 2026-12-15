@@ -6,8 +6,6 @@
 #include "log.h"
 #include <atomic>
 #include <map>
-#include <fstream>
-#include <filesystem>
 #include <commctrl.h>
 
 namespace recap::panel {
@@ -173,9 +171,11 @@ bool BuildNodes(const D2RL::ResourceService *resources) {
 	Add("CardClose", "ButtonWidget", CloseButton, R"("filename":"PANEL/closebtn_4x","hoveredFrame":3)");
 	const Rect band{437, BandTop, 1646, ColumnsTop - BandTop};
 	Rectangle("CardBand", band, {20, 15, 10}, .52);
-	Label("CardTotal", {band.x, band.y + 3, band.w, band.h}, 38, White, "center");
-	Label("CardScope", {band.x + 28, band.y + 3, 394, band.h}, 27, Gold);
-	Label("CardNet", {band.x + band.w - 422, band.y + 3, 394, band.h}, 27, Gold, "right");
+	Label("CardTotal", {band.x + 334, band.y + 3, band.w - 668, band.h}, 33, White, "center");
+	Label("CardLongTotal", {band.x + 334, band.y + 3, band.w - 668, band.h}, 26, White, "center");
+	Label("CardScope", {band.x + 20, band.y + 3, 310, band.h}, 23, Gold);
+	Label("CardNet", {band.x + band.w - 330, band.y + 3, 310, band.h}, 23, Gold, "right");
+	Label("CardLongNet", {band.x + band.w - 330, band.y + 3, 310, band.h}, 19, Gold, "right");
 	Box("CardLeft", {437, ColumnsTop, 818, 837}, .32);
 	Box("CardRight", {1265, ColumnsTop, 818, 837}, .32);
 	// Keep the full sprite (including its end cap) inside the nine-tile rails.
@@ -188,7 +188,7 @@ bool BuildNodes(const D2RL::ResourceService *resources) {
 		Rectangle(id + "Tone", {x + 16, y + 3, inner - 20, 62}, {34, 22, 9}, .34);
 		Label(std::string("Card") + name, {x + 29, y + 1, inner - 52, 68}, id == "CardHeadTypes" ? 35 : 38, Gold);
 	}
-	Label("CardSourceGap", {right + 310, headerY + 2, inner - 338, 68}, 26, White, "right");
+	Label("CardSourceGap", {right + 310, headerY + 2, inner - 338, 68}, 23, White, "right");
 	Label("CardBleed", {right + 335, 598, inner - 360, 68}, 28, White, "right");
 	Label("CardBasis", {left + 377, headerY + 2, inner - 405, 68}, 26, White, "right");
 	for (int i = 0; i < 6; ++i) {
@@ -215,6 +215,7 @@ bool BuildNodes(const D2RL::ResourceService *resources) {
 	Box("CardHitsFrame", {hitX, hitY, hitWidth, 150}, .72);
 	Label("CardCount", {hitX + inset, hitY + 13, hitWidth - 2 * inset, 58}, 35, Gold);
 	Label("CardHits", {hitX + inset, hitY + 69, hitWidth - 2 * inset, 67}, 46);
+	Label("CardUnavailable", {hitX + inset, hitY + 69, hitWidth - 2 * inset, 67}, 30);
 	Box("CardOverkillFrame", {hitX, hitY + 163, hitWidth, 91}, .60);
 	Label("CardOverkill", {hitX + inset, hitY + 174, 224, 68}, 28, Gold);
 	Label("CardExcess", {hitX + 235, hitY + 174, hitWidth - 235 - inset, 68}, 29, White, "right");
@@ -261,9 +262,13 @@ void PresentSummary(const Report &r, const Summary &s, const std::vector<const S
 
 	Text("CardTitle", "Death Summary");
 	const auto display = view::Readout(s.actualLifeLost, s.impact);
-	Text("CardTotal", view::DamageLine(r, s.actualLifeLost, display.loss));
+	const auto subtitle = view::DamageLine(r, s.actualLifeLost, display.loss);
+	Text("CardTotal", subtitle.size() <= 34 ? subtitle : "");
+	Text("CardLongTotal", subtitle.size() > 34 ? subtitle : "");
 	Text("CardScope", view::Coverage(r, s));
-	Text("CardNet", view::NetChange(r));
+	const auto change = view::NetChange(r);
+	Text("CardNet", change.size() <= 15 ? change : "");
+	Text("CardLongNet", change.size() > 15 ? change : "");
 	Text("CardSourceGap", s.noAttacker ? view::Number(s.noAttacker) + " HP unassigned" : "");
 	Text("CardTypes", "Damage Taken");
 	Text("CardAttackers", "Attackers");
@@ -283,7 +288,8 @@ void PresentSummary(const Report &r, const Summary &s, const std::vector<const S
 	Text("CardCount", view::HitLabel(r, s));
 	const auto hits = view::HitsTaken(r, s);
 	const bool unavailable = hits.empty() && (s.uncertainHits || view::PartialDamage(r, s));
-	Text("CardHits", unavailable ? "Unavailable" : hits);
+	Text("CardHits", hits);
+	Text("CardUnavailable", unavailable ? "Unavailable" : "");
 	Visible("CardHitsFrame", unavailable || !hits.empty());
 	Visible("CardCount", unavailable || !hits.empty());
 	const auto total = s.actualLifeLost.total;
@@ -490,25 +496,9 @@ void WatchInput() {
 	if (SetWindowSubclass(hwnd, RecapProc, RecapSubclass, 0)) window = hwnd;
 }
 } // namespace
-// No geometry or input assumptions about a stock or older death screen.
-// The SDK does not expose the merged contents of packed UI archives.
-bool CompatibleLayout(const D2RL::PluginContext* ctx) noexcept {
-	try {
-		if (!ctx->modDirectory || !ctx->activeMod || !*ctx->activeMod) return false;
-		const auto data = std::filesystem::path(ctx->modDirectory) /
-		                  (std::filesystem::u8path(ctx->activeMod).wstring() + L".mpq");
-		if (std::filesystem::is_regular_file(data)) return false;
-		std::ifstream file(data / L"data/global/ui/layouts/youdiedmodalhd.json", std::ios::binary | std::ios::ate);
-		if (!file || file.tellg() <= 0 || file.tellg() > 128 * 1024) return false;
-		std::string layout(size_t(file.tellg()), ' ');
-		file.seekg(0);
-		return file.read(layout.data(), std::streamsize(layout.size())) &&
-		       view::CompatibleBanner(layout);
-	} catch (...) { return false; }
-}
 bool Install(const D2RL::PluginContext *ctx) noexcept {
 	if (!CompatibleLayout(ctx)) {
-		plog::Warn("summary UI disabled: matching loose HD death layout required");
+		plog::Warn("summary UI disabled: matching HD death layout required");
 		return false;
 	}
 	context = ctx;

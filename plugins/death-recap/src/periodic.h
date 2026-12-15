@@ -14,7 +14,7 @@ struct RateSnapshot {
 	size_t count = 0;
 	uint32_t bank = 0, frame = 0;
 	int64_t gain = 0, unclassified = 0;
-	bool valid = false;
+	bool valid = false, poisonOverflow = false, burnOverflow = false;
 };
 struct RateOwner { RateList list; Field<Unit> source; Binding binding = Binding::Missing; int32_t offered = 0; };
 using RateOwners = std::array<RateOwner, 8>;
@@ -30,7 +30,8 @@ inline void BindRate(RateOwners& applied, const RateSnapshot& before, const Rate
 	RateOwners updated{};
 	size_t changed = 0, at = 0;
 	const bool reliable = before.valid && before.frame == after.frame && !nested &&
-	                      !before.unclassified && !after.unclassified;
+	                      (state == 2 ? !before.poisonOverflow && !after.poisonOverflow :
+	                                    !before.burnOverflow && !after.burnOverflow);
 	for (size_t i = 0; i < after.count; ++i) {
 		const auto& list = after.lists[i];
 		auto& item = updated[i];

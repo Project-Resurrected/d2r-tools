@@ -115,6 +115,8 @@ RateSnapshot ReadRates(void* u) noexcept {
 				if (rate >= 0) { out.gain += rate; continue; }
 				if (rate == INT32_MIN) return {};
 				if (out.count == out.lists.size() || (state != 2 && state != 62 && state != 115)) {
+					out.poisonOverflow |= state == 2;
+					out.burnOverflow |= state == 115;
 					out.unclassified -= rate;
 					continue;
 				}

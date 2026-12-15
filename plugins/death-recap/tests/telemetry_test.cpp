@@ -19,11 +19,17 @@ void WriterCases() {
 	RateOwners owners{};
 	RateSnapshot before;
 	before.valid = true;
+	before.unclassified = 17; // unrelated negative stat on the base list
 	before.frame = 50;
 	auto after = before;
 	after.count = 1;
 	after.lists[0] = {1, 2, 1, 7, 50, 80, 240};
 	Field<Unit> a{{1, 7, 5}, Evidence::Confirmed}, b{{1, 8, 5}, Evidence::Confirmed};
+	after.poisonOverflow = true;
+	BindRate(owners, before, after, 2, a);
+	CHECK(!owners[0].source.Confirmed());
+	after.poisonOverflow = false;
+	after.burnOverflow = true;
 	BindRate(owners, before, after, 2, a);
 	CHECK(owners[0].source.Confirmed() && owners[0].source.value.id == 7);
 	BindRate(owners, after, after, 2, b);

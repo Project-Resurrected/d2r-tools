@@ -138,7 +138,7 @@ int main() {
 	Summary hidden;
 	hidden.actualLifeLost.Add(Confirm(256));
 	CHECK(view::Coverage(hits, hidden) == "Partial damage");
-	CHECK(view::NetChange(hits) == "Net HP gain  2");
+	CHECK(view::NetChange(hits) == "Net gain  2");
 	CHECK(view::Observations(hits, hidden).front() == "Confirmed damage only");
 	hits.life = {};
 	hits.life.first = hits.life.last = 256;

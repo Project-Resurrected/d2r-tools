@@ -166,7 +166,7 @@ inline bool PartialDamage(const Report& r, const Summary& s) {
 	return PartialWindow(r) || !r.life.Complete() || s.actualLifeLost.unknown;
 }
 inline std::string Coverage(const Report& r, const Summary& s) {
-	if (r.replicated) return "Network snapshots";
+	if (r.replicated) return "Network HP";
 	if (s.actualLifeLost.unknown || r.life.unresolvedTransitions || r.life.missingEndpoints)
 		return "Partial damage";
 	if (r.sequenceGap || r.feedDropped || r.rejected) return "Recording gap";
@@ -176,8 +176,8 @@ inline std::string Coverage(const Report& r, const Summary& s) {
 inline std::string NetChange(const Report& r) {
 	if (!r.life.unresolvedTransitions) return {};
 	const auto n = r.life.unresolvedNet;
-	if (!n) return "Net HP unchanged";
-	return std::string(n < 0 ? "Net HP drop  " : "Net HP gain  ") + Number(n < 0 ? -n : n);
+	if (!n) return "No net change";
+	return std::string(n < 0 ? "Net drop  " : "Net gain  ") + Number(n < 0 ? -n : n);
 }
 inline std::string HitLabel(const Report& r, const Summary& s) {
 	if (r.replicated || !s.hits) return "Hits Taken";
