@@ -154,3 +154,9 @@ The presentation test separates two units of one class, fire and lightning compo
 The earlier post-resurrection opening check describes a superseded build. The reference at 25.25-25.75 seconds shows a separate show/hide control beside resurrection. The current plugin leaves Continue to the game and starts with the summary hidden. Verify the button before continuing, mouse toggling, source hover, return to the combined view, and no automatic opening after revival. Check F8 separately. The host tests exercise source bounds, missing source components and explicit show/hide actions. They cannot verify a physical controller.
 
 On D2R 3.4 with loader 1.4.0 beta, the existing mod plugin set left Mode, Hit and Heal unavailable. Removing the peer plugins while keeping mod data and extended saves enabled all eight parts. The optional controller switcher registration returned Unsupported. Neither coexistence nor hardware controller input is qualified.
+
+## Companion and controller validation
+
+The switcher result above came from requesting an independent route where the pinned SDK requires an inventory pair. The new death-screen control does not register a switcher route. Use the chart button, RB or F8 while dead. On a controller use D-pad up/down to inspect sources, LB to hide and the game's own Continue input. B can revive the character. Verify the HUD actually changes, the harness reports XInput requests and the saved report count advances once per death. A console acknowledgement does not establish any of these.
+
+The offline layout preview uses AssetKit's CASC cache and the toolkit sprite reader. The panel references stock assets by name, including the quest-log title plate, skull, resistance insets, Chronicle rows and effect icons. No extracted images are distributed. The stock death dialog and Continue stay in place. Damage type tooltips show observed stages without treating their difference as mitigation.

@@ -69,8 +69,29 @@ inline bool SummaryVisible(bool visible, uint32_t command) {
 	if (command == 4 || command == 8) return false;
 	return visible;
 }
-inline int SourceAt(int x, int y) {
-	return x >= 1320 && x < 2305 && y >= 1350 && y < 1545 ? (y - 1350) / 65 : -1;
+// Death summary coordinates are relative to its top edge. The ring
+// represents measured life lost, never an inferred hit count.
+constexpr int RingX = 1410, RingY = 350, RingSteps = 96;
+constexpr double Tau = 6.283185307179586;
+constexpr size_t DamageOrder[]{0, 1, 3, 2, 4, 5};
+inline int RingAt(int x, int y) {
+	const double dx = x - RingX, dy = y - RingY;
+	const auto radius = std::hypot(dx, dy);
+	if (radius < 46 || radius > 112) return -1;
+	const double angle = std::atan2(dx, -dy);
+	return int((angle < 0 ? angle + Tau : angle) * RingSteps / Tau) % RingSteps;
+}
+inline int Sector(const std::vector<const Source *> &sources, int64_t total, int step) {
+	if (step < 0 || step >= RingSteps || total <= 0) return -1;
+	int64_t cumulative = 0;
+	for (size_t i = 0; i < sources.size(); ++i) {
+		cumulative += sources[i]->life.total;
+		if (cumulative * (2 * RingSteps) > total * (2 * step + 1)) return int(i);
+	}
+	return -1;
+}
+inline int TypeAt(int x, int y) {
+	return x >= 583 && x < 1234 && y >= 237 && y < 819 ? (y - 237) / 97 : -1;
 }
 inline std::vector<ElementRow> Elements(const std::array<Measure, static_cast<size_t>(Element::Count)> &amounts) {
 	std::vector<ElementRow> rows;

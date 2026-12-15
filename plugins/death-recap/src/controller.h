@@ -6,20 +6,15 @@ namespace recap {
 // The pinned Input service exposes keyboard actions only. Observe controller
 // edges while our panel is open; never intercept or consume revive controls.
 class Controller {
-	HMODULE module_ = nullptr;
-	using ReadFn = DWORD (WINAPI*)(DWORD, XINPUT_STATE*);
-	ReadFn read_ = nullptr;
 	WORD previous_ = 0;
+	bool connected_ = false;
 public:
-	void Start() noexcept {
-		module_ = LoadLibraryExW(L"XInput9_1_0.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-		if (module_) read_ = reinterpret_cast<ReadFn>(GetProcAddress(module_, "XInputGetState"));
-	}
+	bool Connected() const noexcept { return connected_; }
 	uint32_t Poll(bool panelOpen) noexcept {
-		if (!read_) return 0;
 		XINPUT_STATE state {};
 		bool connected = false;
-		for (DWORD i = 0; i < XUSER_MAX_COUNT; ++i) if (read_(i, &state) == ERROR_SUCCESS) { connected = true; break; }
+		for (DWORD i = 0; i < XUSER_MAX_COUNT; ++i) if (XInputGetState(i, &state) == ERROR_SUCCESS) { connected = true; break; }
+		connected_ = connected;
 		if (!connected) { previous_ = 0; return 0; }
 		const WORD pressed = state.Gamepad.wButtons & ~previous_; previous_ = state.Gamepad.wButtons;
 		if (!panelOpen) return 0;
@@ -33,6 +28,6 @@ public:
 		if (pressed & XINPUT_GAMEPAD_DPAD_DOWN) return 3;
 		return 0;
 	}
-	void Stop() noexcept { if (module_) FreeLibrary(module_); module_ = nullptr; read_ = nullptr; }
+
 };
 }

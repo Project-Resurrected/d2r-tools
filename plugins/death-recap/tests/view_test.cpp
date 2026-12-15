@@ -73,8 +73,10 @@ int main() {
 	CHECK(view::RawResistance(d, 39) == "-10%" && view::RawResistance(d, 43) == "--");
 	d.stats[0].amount.evidence = Evidence::Inferred;
 	CHECK(view::RawResistance(d, 39) == "--");
-	CHECK(view::SourceAt(1320, 1350) == 0 && view::SourceAt(1690, 1420) == 1 && view::SourceAt(2304, 1544) == 2);
-	CHECK(view::SourceAt(1320, 1545) == -1 && view::SourceAt(1300, 1400) == -1);
+	CHECK(view::RingAt(1410, 270) == 0 && view::RingAt(1490, 350) == 24 && view::RingAt(1410, 350) == -1);
+	CHECK(view::Sector(ranked, 350, 0) == 0 && view::Sector(ranked, 350, 65) == 1 && view::Sector(ranked, 350, 95) == 2);
+	CHECK(view::Sector(ranked, 0, 1) == -1 && view::Sector(ranked, 350, -1) == -1);
+	CHECK(view::TypeAt(610, 241) == 0 && view::TypeAt(1200, 818) == 5 && view::TypeAt(1240, 300) == -1);
 	CHECK(view::Elements(ranked[0]->elements).front().element == 2 && view::Elements(ranked[2]->elements).empty());
 	CHECK(!view::SummaryVisible(false, 0) && !view::SummaryVisible(false, 11));
 	CHECK(view::SummaryVisible(false, 5) && !view::SummaryVisible(true, 4));

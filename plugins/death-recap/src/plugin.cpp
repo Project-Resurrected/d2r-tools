@@ -98,16 +98,20 @@ void Consume(const recap::Event& e, bool sampled = false) {
 		if (auto report = rolling.Freeze(uint64_t(settings.windowSeconds) * 1000)) Accept(std::move(*report), sampled);
 	}
 }
-void ClientSample() {
+void ClientSample(bool snapshotsOnly) {
 	recap::Endpoints endpoints; uint32_t mode = 0;
 	if (!recap::native::ClientSample(endpoints, mode) || clientDead) return;
 	auto e = recap::Sample(endpoints);
-	e.session = lifeToken; e.sequence = ++clientSequence; e.ms = GetTickCount64();
+	e.session = lifeToken; e.sequence = clientSequence + 1; e.ms = GetTickCount64();
 	if (clientBaseline && previousMode != 0 && previousMode != 17 && (mode == 0 || mode == 17)) {
 		e.kind = recap::Kind::Death; e.cause = recap::Evidence::Confirmed; clientDead = true;
 	}
 	previousMode = mode; clientBaseline = true;
-	Consume(e, true);
+	// An unavailable mode hook need not discard observed host debits.
+	// Append only the living-to-dead boundary after draining the producer.
+	if (!snapshotsOnly && e.kind != recap::Kind::Death) return;
+	clientSequence = e.sequence;
+	Consume(e, snapshotsOnly);
 }
 void GameTask(const D2RL::PluginContext* ctx, void*) noexcept {
 	gameQueued = false;
@@ -123,13 +127,21 @@ void UiTask(const D2RL::PluginContext* ctx, void*) noexcept {
 				if (result != D2RL::Threads::Result::Success) gameQueued = false;
 				replicated = result == D2RL::Threads::Result::Unavailable;
 			}
-			if (replicated || !(recap::native::Parts() & 16) || recap::native::Faulted()) ClientSample();
 		}
+		const bool snapshotsOnly = replicated || recap::native::Faulted();
 		recap::Event e;
-		while (recap::native::Pop(e)) if (!replicated && !recap::native::Faulted() && (recap::native::Parts() & 16) && e.session == lifeToken) Consume(e);
+		while (recap::native::Pop(e)) {
+			if (snapshotsOnly || e.session != lifeToken || clientDead) continue;
+			clientSequence = e.sequence;
+			Consume(e);
+		}
+		if (static_cast<uint32_t>(lifeToken) != UINT32_MAX && (snapshotsOnly || !(recap::native::Parts() & 16)))
+			ClientSample(snapshotsOnly);
 		auto command = action.exchange(0);
-		const auto controllerCommand = controller.Poll(recap::panel::Open());
-		if (!command) command = controllerCommand;
+		const auto controllerCommand = controller.Poll(recap::panel::AtDeath() || recap::panel::Open());
+		recap::panel::PadConnected(controller.Connected());
+		// B and A still belong to D2R's death prompt.
+		if (!command && !(recap::panel::AtDeath() && (controllerCommand == 8 || controllerCommand == 11))) command = controllerCommand;
 		if (recap::panel::AtDeath() && command && command != 6) {
 			// The game owns Continue. Only change the summary on explicit input.
 			recap::panel::Input(command);
@@ -249,7 +261,6 @@ bool Register() noexcept {
 }
 void Cleanup() noexcept {
 	stopping = true; recap::native::Stop();
-	controller.Stop();
 	recap::panel::Stop();
 	if (overlay && clockHandle) (void)overlay->unregisterFrameCallback(context, clockHandle);
 	{ std::lock_guard lock(storageMutex); writerStop = true; storageWake.notify_one(); }
@@ -273,7 +284,6 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* ctx) noex
 		} else plog::Warn("local application-data directory unavailable; history is in memory only");
 		if (!Register()) { Cleanup(); return false; }
 		panelReady = recap::panel::Install(ctx);
-		controller.Start();
 		if (!recap::InstallNames(ctx)) plog::Warn("localized source names and state table bounds unavailable");
 		plog::Info("native panel %s", panelReady ? "ready" : "off: missing service/signature");
 		if (!recap::native::Install(ctx)) { plog::Error("capture original unavailable; rejecting load to restore mutations"); Cleanup(); return false; }

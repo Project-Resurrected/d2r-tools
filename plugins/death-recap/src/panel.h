@@ -3,6 +3,7 @@
 #include "history.h"
 namespace recap::panel {
 bool Install(const D2RL::PluginContext*) noexcept;
+void PadConnected(bool connected) noexcept;
 void DeathPrompt(bool active) noexcept;
 bool AtDeath() noexcept;
 void Show(bool toggle = false) noexcept;

@@ -4,9 +4,9 @@ An unreleased D2RLoader plugin that records measured health and mana changes bef
 
 ## At death
 
-Choose **Show Recap** beside Continue to see the report while dead. **Hide Recap** returns to the prompt. Continue remains D2R's own action. Neither death nor resurrection opens the report automatically. Older configs with `auto_open` are ignored. After revival use F8 for the full timeline, defenses and attacker pages.
+Select the chart button beside Continue or press RB to show Death Summary. Select the chart again, use the red X or press LB to hide it. D2R retains its own Continue action. Neither death nor resurrection opens the summary automatically. Older `auto_open` settings are ignored. After revival use F8 for the full timeline, defenses and attacker pages.
 
-Hover a listed source to see its measured damage types. Move off the rows for the combined breakdown. When type data is missing, the panel shows the requested direct debit and measured life lost separately. Raw state counts include beneficial and harmful states.
+The six rows show observed damage components. Hover one to compare recorded values before and after effects. Missing stages, mitigation and damage over time stay unknown. The ring groups measured life loss by attacker, including an unknown group. Hover its sectors or use D-pad up/down to inspect sources. Small sectors can be easier to select using the pad. Life debits count observed positive losses, which can include several writes per attack. State IDs do not distinguish buffs from debuffs.
 
 ## Features
 
@@ -22,7 +22,7 @@ Direct debit is the amount requested before life is clamped. It can differ from 
 
 Target: D2R 3.3 (93847) and 3.4 (95032) under D2RLoader 1.3.1, engine image `0x6ab3782c`; offline and supported modded TCP/IP only. A smoke check passed on 3.4 at 1920x1080 with nine peer plugins; broader compatibility remains unverified. Each capture part uses independent signatures, byte guards and SDK mutation ownership; a mismatch leaves that part off. There is no version gate. No Battle.net support.
 
-Joined clients have no authoritative game thread. They can produce clearly labeled **replicated snapshot** reports from a local living-to-dead transition; they cannot see individual authoritative hits. If native death capture is unavailable, the host can also fall back to these snapshots. Neither path claims full coverage.
+Joined clients have no authoritative game thread. They can produce clearly labeled **replicated snapshot** reports from a local living-to-dead transition; they cannot see individual authoritative hits. If the host lacks the native mode entry, it can retain measured debits and use the observed client death transition as the report boundary. When capture itself faults the fallback is snapshots only. Neither path claims full coverage.
 
 ## Installation
 
@@ -40,7 +40,7 @@ powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Plugin death-recap -Te
 |---|---|
 | F8 | Show or hide the summary while dead, otherwise toggle the latest full recap |
 | Controller RB / LB while dead | Show / hide summary |
-| Controller D-pad up / down while dead | Cycle the three source rows and combined breakdown |
+| Controller D-pad up / down while dead | Cycle through sources and the combined breakdown |
 | Mouse | Click a section to expand/collapse; use Previous / Next for detail pages and Close to dismiss |
 | Mouse wheel / Home / End | Scroll the recap |
 | W / S | Select previous / next section |
@@ -53,7 +53,7 @@ powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Plugin death-recap -Te
 | Controller LB / RB | Previous / next detail page |
 | Controller B | Dismiss |
 
-Keyboard actions are rebindable in the loader. Controller reopen uses an optional native UI-switcher route after inventory. The SDK allows one global route; another plugin's route is preserved if it conflicts. The tested loader returned Unsupported for the optional controller switcher route. The death-screen controls are independent of this route. Reopening resets all sections. Keyboard/mouse and resurrection have been checked live; a physical controller has not.
+Keyboard actions are rebindable in the loader. Controller summary controls work directly at death. The pinned SDK only supports switcher entries paired with inventory, so the plugin leaves that route available to inventory plugins. The remaining controller controls above apply to the full recap opened with F8.
 
 ## Configuration
 
@@ -73,7 +73,7 @@ Always interpret totals as measured subtotals. Regeneration commits can combine 
 
 Source names are copied from active compiled tables and SDK localization; unavailable numeric localization uses the active `monstats:<Id>` key. Persisted names are owned by the report and do not change with the active mod. State capture is bounded and shows truncation. A lost feed event leaves a sequence gap; a saturated death marker is retried. Nested mutations are not added twice.
 
-Windows x64 DLL build and four host test executables pass with the installed VS2019/MSVC 19.29 toolchain. The dump checker passes all 20 capture/UI/context witnesses. VS2022 is unavailable on this machine. Native UI checks include synthetic multi-element/healing reports and actual deaths, captured level/area context, repeated reports, dismissal, reopening, expansion, paging and resurrection. Validation details and remaining platform/input gaps are in [TESTING.md](TESTING.md).
+Windows x64 DLL build and four host test executables pass with the installed VS2019/MSVC 19.29 toolchain. The dump checker passes all 25 capture/UI/context witnesses. VS2022 is unavailable on this machine. Native UI checks include synthetic multi-element/healing reports and actual deaths, captured level/area context, repeated reports, dismissal, reopening, expansion, paging and resurrection. Validation details and remaining platform/input gaps are in [TESTING.md](TESTING.md).
 
 See [native implementation evidence](../../docs/reverse-engineering/death-recap-implementation.md), [static contracts](../../docs/reverse-engineering/death-recap-static.md), and [handoff](HANDOFF.md) for remaining acceptance work.
 

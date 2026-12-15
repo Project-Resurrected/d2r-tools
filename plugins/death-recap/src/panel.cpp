@@ -37,21 +37,25 @@ size_t reportCount = 0;
 std::atomic<int> pending{0}, wheel{0};
 std::atomic<bool> shown{false};
 HWND window = nullptr;
-bool atDeath = false, summaryVisible = false;
+bool atDeath = false, summaryVisible = false, padConnected = false;
 std::atomic<bool> toggleSummary{false};
 std::atomic<uint64_t> buttonBounds{0};
-std::atomic<int> hoveredSource{-1};
+std::atomic<int> hover{-1};
+std::atomic<bool> closeSummary{false};
+constexpr int SummaryTop = 1120;
+int activeHover = -1, sourceCount = 0;
 int selectedSource = -1;
 constexpr UINT_PTR WheelSubclass = 1;
 constexpr int W = 2520, H = 1940, Top = 350, Bottom = 1640;
 struct Rect {
 	int x, y, w, h;
 };
-constexpr Rect SummaryButton{275, 20 + H / 2, 550, 112};
+constexpr Rect SummaryButton{784, 990, 122, 120};
 struct Node {
 	std::string name, type, fields, text, sentText;
 	Rect initial{}, rect{}, sent{};
 	bool content = false, visible = true, sentVisible = true;
+	double scale = 1.;
 };
 std::vector<Node> nodes;
 std::map<std::string, size_t> ids;
@@ -65,6 +69,7 @@ std::string Rgb(Color c, double alpha = 1) {
 	return o.str();
 }
 void Add(std::string name, const char *type, Rect rect, std::string fields, bool content = true) {
+	if (name.starts_with("Card")) rect.y += SummaryTop;
 	ids[name] = nodes.size();
 	nodes.push_back({std::move(name), type, std::move(fields), {}, {}, rect, rect, rect, content});
 }
@@ -89,6 +94,59 @@ Node &Get(const std::string &name) { return nodes[ids.at(name)]; }
 void Text(const std::string &name, std::string value) { Get(name).text = std::move(value); }
 void Move(const std::string &name, int y) { Get(name).rect.y = y; }
 void Visible(const std::string &name, bool value) { Get(name).visible = value; }
+void Art(std::string name, int x, int y, const std::string &path, double scale = 1.) {
+	Add(std::move(name), "ImageWidget", {x, y, 0, 0}, "\"filename\":\"" + path + "\"", false);
+	nodes.back().scale = scale;
+}
+void SummaryLayout() {
+	Box("Badge", SummaryButton, false, .96);
+	for (int i = 0; i < 3; ++i)
+		Rectangle("BadgeBar" + std::to_string(i), {810 + 25 * i, 1040 - i * 13, 16, 36 + i * 13}, Gold, 1., false);
+	Label("BadgeHint", {465, 908, 760, 68}, 36, White, "center", false);
+	Art("Card", 507, 0, "PANEL/Loot_Filter/LootFilter_Modal_Profile", 1.21);
+	Art("CardPlate", 960, 2, "PANEL/Quest_Log/QuestLogDialogueButton", 1.42);
+	Art("CardSkull", 552, 3, "Frontend/HD/Frontend_CharSelectScrollSkull", .88);
+	Label("CardTitle", {998, 11, 524, 78}, 43, Gold, "center", false);
+	Add("CardClose", "ButtonWidget", {1890, 14, 83, 84}, R"("filename":"PANEL/closebtn_4x","hoveredFrame":3)", false);
+	Label("CardTotal", {595, 107, 1330, 56}, 34, White, "center", false);
+	for (const auto &[name, x, y] : {std::tuple{"Types", 581, 171}, {"Attackers", 1275, 171}, {"Effects", 1275, 487}}) {
+		Art(std::string("CardHead") + name, x, y, "PANEL/Chronicle/Slot_List_Long", .615);
+		Label(std::string("Card") + name, {x + 42, y, 600, 56}, 34, Gold, "left", false);
+	}
+	const char *icons[]{"physical", "fire", "ice", "lightning", "poison", "magic"};
+	for (int i = 0; i < 6; ++i) {
+		const int y = 237 + i * 97;
+		const auto n = std::to_string(i);
+		Art("CardRow" + n, 583, y, "Controller/Panel/CharacterSheet/V2/CharacterSheet_ResistanceInset", .91);
+		Art("CardIcon" + n, 604, y + 15, std::string("Controller/HUD/EffectIcons/immune_") + icons[i]);
+		Label("CardType" + n, {689, y + 6, 335, 51}, 33, White, "left", false);
+		Label("CardValue" + n, {1065, y + 14, 153, 68}, 32, White, "center", false);
+		Rectangle("CardTrack" + n, {688, y + 61, 330, 16}, {60, 54, 47}, 1, false);
+		Rectangle("CardFill" + n, {688, y + 61, 330, 16}, ElementColors[view::DamageOrder[i]], 1, false);
+	}
+	Art("CardOuterRing", 1298, 238, "PANEL/Loot_Filter/Select_Slot_Circle", 3.34);
+	for (int i = 0; i < view::RingSteps; ++i) {
+		const auto angle = (i + .5) * view::Tau / view::RingSteps;
+		for (int j = 0; j < 3; ++j) {
+			const int radius = 62 + j * 14;
+			const Rect r{view::RingX + int(radius * std::sin(angle)) - 8, view::RingY - int(radius * std::cos(angle)) - 8, 16, 16};
+			const auto n = std::to_string(i) + "_" + std::to_string(j);
+			Rectangle("CardArc" + n, r, {136, 124, 101}, 1., false);
+			Rectangle("CardLit" + n, r, {245, 202, 112}, 1., false);
+		}
+	}
+	Art("CardInnerRing", 1357, 297, "PANEL/Loot_Filter/Select_Slot_Circle", 1.58);
+	Label("CardCount", {1550, 266, 350, 60}, 33, Gold, "left", false);
+	Label("CardNumber", {1550, 325, 350, 64}, 42, White, "left", false);
+	Label("CardUnits", {1550, 391, 350, 52}, 28, White, "left", false);
+	Art("CardStateBody", 1273, 546, "PANEL/Chronicle/Slot_List_XL", .57);
+	for (int i = 0; i < 4; ++i)
+		Label("CardState" + std::to_string(i), {1300, 548 + i * 52, 600, 52}, 31, White, "left", false);
+	Label("CardHint", {1300, 759, 597, 53}, 28, Gold, "left", false);
+	Box("CardTip", {1880, 218, 650, 510}, false, .98);
+	for (int i = 0; i < 8; ++i)
+		Label("CardTip" + std::to_string(i), {1910, 242 + i * 57, 590, 54}, 32, i == 0 ? Gold : White, "left", false);
+}
 std::string Layout() {
 	Add("Catcher", "ClickCatcherWidget", {0, 0, W, H}, "\"visible\":true", false);
 	for (int i = 0; i < 3; ++i)
@@ -100,7 +158,6 @@ std::string Layout() {
 			 1245, 453},
 			"\"filename\":\"PANEL/Modals/Modal_No_Title_BG\"", false);
 	Add("ScaleMarker", "Widget", {W, 0, 0, 0}, "\"visible\":false", false);
-	Box("CompactFrame", {130, 1150, 2260, 660}, false, .94);
 	Box("TitlePlate", {800, -10, 920, 138}, false);
 	Label("Title", {815, 5, 890, 100}, 64, Gold, "center", false);
 	Label("Died", {170, 145, 2180, 110}, 82, Red, "center", false);
@@ -184,18 +241,7 @@ std::string Layout() {
 	Add("CloseButton", "ButtonWidget", {985, 1715, 550, 112},
 		R"("filename":"PANEL/Modals/ModalButton","onClickMessage":"PanelManager:OpenPanel:death-recap/Close","hoveredFrame":3,"pressedFrame":1,"disabledFrame":2,"textString":"Close","pointSize":48,"textColor":"$FontColorWhite")",
 		false);
-	// Keep the game's Continue button and prompt uncovered. This button
-	// shares the stock row, with the optional report below the row.
-	for (const std::string label : {"Show", "Hide"})
-		Add(label + "Summary", "ButtonWidget", SummaryButton,
-			R"("filename":"PANEL/Modals/ModalButton","hoveredFrame":3,"pressedFrame":1,"disabledFrame":2,"textString":")" + label +
-				R"( Recap","pointSize":42,"textColor":"$FontColorWhite")", false);
-	Label("CompactTitle", {180, 1170, 2160, 75}, 45, Gold, "center", false);
-	Rectangle("CompactRule", {190, 1255, 2140, 3}, Gold, .65, false);
-	Rectangle("CompactDivider", {1260, 1285, 3, 455}, Gold, .55, false);
-	Label("CompactSources", {1320, 1270, 995, 62}, 42, Gold, "left", false);
-	Label("CompactStates", {1320, 1640, 1000, 65}, 34, White, "left", false);
-	Label("CompactNote", {1320, 1710, 1000, 60}, 30, Muted, "left", false);
+	SummaryLayout();
 	std::ostringstream o;
 	o << R"({"type":"Panel","name":"death-recap/Recap","fields":{"rect":{"x":-1260,"y":-970,"width":2520,"height":1940},"anchor":{"x":0.5,"y":0.5},"priority":100},"children":[)";
 	bool first = true;
@@ -204,7 +250,7 @@ std::string Layout() {
 		first = false;
 		const auto &r = n.initial;
 		o << "{\"type\":\"" << n.type << "\",\"name\":\"" << n.name << "\",\"fields\":{\"rect\":{\"x\":" << r.x << ",\"y\":" << r.y + (n.content ? Top : 0)
-		  << ",\"width\":" << r.w << ",\"height\":" << r.h << (n.name.starts_with("Texture") ? ",\"scale\":2.024096" : "") << "}," << n.fields << "}}";
+		  << ",\"width\":" << r.w << ",\"height\":" << r.h << (n.name.starts_with("Texture") ? ",\"scale\":2.024096" : n.scale != 1. ? ",\"scale\":" + std::to_string(n.scale) : "") << "}," << n.fields << "}}";
 	}
 	o << "]}";
 	return o.str();
@@ -255,6 +301,86 @@ std::string StatName(uint32_t id) {
 		return "Defense stat #" + std::to_string(id);
 	}
 }
+void PresentSummary(const Report &r, const Summary &s, const std::vector<const Source *> &sources, uint64_t duration) {
+	for (auto &node : nodes) {
+		node.visible = node.name.starts_with("Badge") || (summaryVisible && node.name.starts_with("Card"));
+	}
+	Text("BadgeHint", padConnected ? (summaryVisible ? "LB  Hide Summary" : "RB  Show Summary")
+								   : (summaryVisible ? "Hide Death Summary" : "Show Death Summary"));
+	Visible("BadgeHint", padConnected || activeHover == 200);
+	if (!summaryVisible) return;
+
+	Text("CardTitle", "Death Summary");
+	Text("CardTotal", "Lost " + MeasureText(s.actualLifeLost) + " Life in " + view::Seconds(duration) + " Seconds");
+	Text("CardTypes", "Damage Taken");
+	Text("CardAttackers", "Attackers");
+	Text("CardEffects", "Active Effects");
+	Text("CardCount", "Life Debits");
+	uint64_t debits = 0;
+	for (const auto &event : r.timeline)
+		if (event.kind == Kind::Damage && GrossKnown(event.life) && event.life.lost.value > 0) ++debits;
+	Text("CardNumber", debits ? std::to_string(debits) : "--");
+	sourceCount = int(std::count_if(sources.begin(), sources.end(), [](auto source) { return source->life.total > 0; }));
+	Text("CardUnits", padConnected ? "D-pad: sources" : std::to_string(sourceCount) + (sourceCount == 1 ? " source" : " sources"));
+	const auto total = s.actualLifeLost.total;
+	const int focus = activeHover >= 0 && activeHover < view::RingSteps ? view::Sector(sources, total, activeHover) : selectedSource;
+	for (int i = 0; i < view::RingSteps; ++i) {
+		const auto sector = view::Sector(sources, total, i);
+		const bool gap = sector != view::Sector(sources, total, (i + 1) % view::RingSteps) && sector == view::Sector(sources, total, (i + view::RingSteps - 1) % view::RingSteps);
+		for (int j = 0; j < 3; ++j) {
+			const auto n = std::to_string(i) + "_" + std::to_string(j);
+			Visible("CardArc" + n, sector >= 0 && !gap && sector != focus);
+			Visible("CardLit" + n, sector >= 0 && !gap && sector == focus);
+		}
+	}
+	const Defense empty{};
+	const auto &defense = r.timeline.empty() ? empty : r.timeline.back().defense;
+	if (defense.stateEvidence == Evidence::Confirmed) {
+		Text("CardState0", "State IDs" + std::string(defense.statesTruncated ? " (partial)" : ""));
+		for (size_t i = 0; i < std::min<size_t>(defense.stateCount, defense.states.size()); ++i)
+			Get("CardState" + std::to_string(1 + i / 6)).text += " " + std::to_string(defense.states[i]);
+	} else {
+		Text("CardState0", "States unavailable");
+		if (defense.statCount) {
+			Text("CardState1", "Raw resistances");
+			Text("CardState2", "Fire " + view::RawResistance(defense, 39) + "    Cold " + view::RawResistance(defense, 43));
+			Text("CardState3", "Ltng " + view::RawResistance(defense, 41) + "    Poison " + view::RawResistance(defense, 45));
+		}
+	}
+	Text("CardHint", "* Partial   -- Unknown");
+	int64_t components = 0;
+	for (const auto &m : s.postByElement) components += m.total;
+	for (int i = 0; i < 6; ++i) {
+		const auto n = std::to_string(i);
+		const auto type = view::DamageOrder[i];
+		const auto &m = s.postByElement[type];
+		const std::string value = !m.known || (!m.total && m.unknown) ? "--" : view::Number(m.total) + (m.unknown ? "*" : "");
+		Text("CardType" + n, ElementNames[type]);
+		Text("CardValue" + n, value);
+		Get("CardFill" + n).rect.w = components ? int(330 * m.total / components) : 0;
+	}
+	std::vector<std::string> tip;
+	if (focus >= 0 && focus < sourceCount) {
+		const auto &source = *sources[size_t(focus)];
+		const auto &event = r.timeline[source.first];
+		tip.push_back(SourceName(r, event) + (event.attacker.Confirmed() ? " #" + std::to_string(event.attacker.value.id) : ""));
+		tip.push_back("Life lost  " + MeasureText(source.life));
+		for (const auto type : view::DamageOrder)
+			if (source.elements[type].total > 0) tip.push_back(std::string(ElementNames[type]) + "  " + MeasureText(source.elements[type]));
+		if (tip.size() == 2) tip.push_back("Types unavailable");
+	} else if (activeHover >= 100 && activeHover < 106) {
+		const auto type = view::DamageOrder[activeHover - 100];
+		tip = {std::string(ElementNames[type]) + " Damage", "Before effects  " + MeasureText(s.preByElement[type]),
+			   "After effects  " + MeasureText(s.postByElement[type]), "Mitigation unavailable", "Over time unavailable"};
+	}
+	Visible("CardTip", !tip.empty());
+	Get("CardTip").rect.h = 54 + 57 * int(tip.size());
+	for (int i = 0; i < 8; ++i) {
+		const auto name = "CardTip" + std::to_string(i);
+		Visible(name, size_t(i) < tip.size());
+		if (size_t(i) < tip.size()) Text(name, tip[i]);
+	}
+}
 void Present(const Report *report, size_t page, bool preview) {
 	for (auto &n : nodes) {
 		n.rect = n.initial;
@@ -262,7 +388,7 @@ void Present(const Report *report, size_t page, bool preview) {
 		n.text.clear();
 	}
 	for (auto &n : nodes)
-		if (n.name.starts_with("Compact") || n.name.ends_with("Summary")) n.visible = false;
+		if (n.name.starts_with("Card") || n.name.starts_with("Badge")) n.visible = false;
 	Text("Title", "Death Recap");
 	Text("Died", "You Have Died");
 	Text("Context", preview ? "Synthetic preview - no character death" : "Character level and area unavailable");
@@ -346,16 +472,13 @@ void Present(const Report *report, size_t page, bool preview) {
 			Text("States", d.stateEvidence == Evidence::Confirmed ? "Active states: " + std::to_string(d.stateCount) + (d.statesTruncated ? "+" : "")
 															  : "States unavailable");
 		}
-		const Source *focus = atDeath && summaryVisible && selectedSource >= 0 && size_t(selectedSource) < sources.size()
-								  ? sources[size_t(selectedSource)] : nullptr;
-		if (focus && !focus->life.total) focus = nullptr;
-		const auto rows = view::Elements(focus ? focus->elements : s.postByElement);
+		const auto rows = view::Elements(s.postByElement);
 		if (rows.empty()) {
 			Text("DamageEmpty", "Damage types unavailable");
 			Text("Element0", "Direct debit");
-			Text("Damage0", MeasureText(focus ? focus->debit : s.post));
+			Text("Damage0", MeasureText(s.post));
 			Text("Element1", "Life lost");
-			Text("Damage1", MeasureText(focus ? focus->life : s.actualLifeLost));
+			Text("Damage1", MeasureText(s.actualLifeLost));
 			for (int i = 0; i < 2; ++i) {
 				const auto n = std::to_string(i);
 				Visible("Element" + n, true);
@@ -385,35 +508,7 @@ void Present(const Report *report, size_t page, bool preview) {
 		}
 		Text("DamageNote", rows.empty() ? "Measured subtotals only  |  * Partial source" : "Life lost: " + MeasureText(s.actualLifeLost) + "  |  * Partial data");
 		if (atDeath) {
-			for (auto &node : nodes) {
-				auto &rect = node.rect;
-				const auto &name = node.name;
-				if (name.ends_with("Summary")) node.visible = name == (summaryVisible ? "HideSummary" : "ShowSummary");
-				else if (!summaryVisible) node.visible = false;
-				else if (name.starts_with("Compact")) node.visible = true;
-				else if (name.starts_with("Source") || name.starts_with("Loss")) {
-					rect.y = 1350 + (rect.y - 86);
-					if (name.starts_with("SourceTrack") || name.starts_with("SourceBar")) {
-						rect.x = 1880;
-						rect.w = rect.w * 200 / 355;
-					} else if (name.starts_with("Loss")) {
-						rect.x = 2090;
-						rect.w = 215;
-					} else {
-						rect.x = 1320;
-						rect.w = 540;
-					}
-				} else if (name.starts_with("Element") || name.starts_with("Bar") || name.starts_with("Track") ||
-						   name.starts_with("Percent") || (name.starts_with("Damage") && name != "DamageFrame")) {
-					rect.y += 896;
-				} else node.visible = false;
-			}
-			Text("CompactTitle", "Death Recap   |   Life lost: " + MeasureText(s.actualLifeLost) + "   |   " + view::Seconds(duration) + "s");
-			Text("DamageTitle", focus ? Get("Source" + std::to_string(selectedSource)).text : "Damage by Type");
-			Text("DamageNote", "Measured components only  |  * Partial");
-			Text("CompactSources", "Life Lost by Source");
-			Text("CompactStates", Get("States").text + (fatal ? "" : "   |   Killer unknown"));
-			Text("CompactNote", "Hover a source for its damage types");
+			PresentSummary(r, s, sources, duration);
 			return;
 		}
 		const int pixelStep = std::max(1, int(std::ceil(840 * uiScale / view::Graph::Columns)));
@@ -575,7 +670,7 @@ bool ApplyRaw(void *root, Node *n, Rect r, bool visible) noexcept {
 	__try {
 		void *child = findChild(root, n->name.c_str());
 		if (!child) return false;
-		if (n->name.starts_with("Texture")) {
+		if (n->type == "ImageWidget") {
 			D2RL::Widgets::WidgetHandle panel = 0, image = 0;
 			return widgets->findPanel(context, "death-recap/Recap", &panel) == D2RL::Widgets::Result::Success &&
 				   widgets->findWidget(context, panel, n->name.c_str(), &image) == D2RL::Widgets::Result::Success &&
@@ -585,8 +680,10 @@ bool ApplyRaw(void *root, Node *n, Rect r, bool visible) noexcept {
 		Rect initial = n->initial;
 		if (n->content) initial.y += Top;
 		if (std::memcmp(rect, &n->sent, sizeof(Rect)) != 0 && std::memcmp(rect, &initial, sizeof(Rect)) != 0) {
-			plog::Warn("owned rect mismatch %s: %d,%d,%d,%d expected %d,%d,%d,%d", n->name.c_str(), rect->x, rect->y, rect->w, rect->h, initial.x, initial.y,
+			static bool reported = false;
+			if (!reported) plog::Warn("owned rect mismatch %s: %d,%d,%d,%d expected %d,%d,%d,%d", n->name.c_str(), rect->x, rect->y, rect->w, rect->h, initial.x, initial.y,
 					   initial.w, initial.h);
+			reported = true;
 			return false;
 		}
 		*rect = r;
@@ -621,6 +718,11 @@ bool ClipTextures(void *root) noexcept {
 		void *marker = findChild(root, "ScaleMarker");
 		if (!marker) return false;
 		screenPos(marker, end);
+		static void *oldRoot = nullptr;
+		if (oldRoot != root) {
+			oldRoot = root;
+			dirty = true;
+		}
 		static std::array<int32_t, 4> oldPosition{};
 		const std::array<int32_t, 4> position{origin[0], origin[1], end[0], end[1]};
 		if (position != oldPosition) {
@@ -688,8 +790,16 @@ LRESULT CALLBACK WheelProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, 
 		const int x = short(LOWORD(lp)) - short(bounds), y = short(HIWORD(lp)) - short(bounds >> 16);
 		const int width = uint16_t(bounds >> 32);
 		if (msg == WM_LBUTTONUP && x >= 0 && y >= 0 && x < width && y < int(bounds >> 48)) toggleSummary = true;
-		if (width && msg == WM_MOUSEMOVE)
-			hoveredSource = view::SourceAt(SummaryButton.x + x * SummaryButton.w / width, SummaryButton.y + y * SummaryButton.w / width);
+		if (width) {
+			const int px = SummaryButton.x + x * SummaryButton.w / width;
+			const int py = SummaryButton.y + y * SummaryButton.w / width - SummaryTop;
+			if (msg == WM_LBUTTONUP && px >= 1880 && px < 1975 && py >= 15 && py < 110) closeSummary = true;
+			if (msg == WM_MOUSEMOVE) {
+				const int row = view::TypeAt(px, py);
+				const bool badge = x >= 0 && y >= 0 && x < width && y < int(bounds >> 48);
+				hover = badge ? 200 : row >= 0 ? 100 + row : view::RingAt(px, py);
+			}
+		}
 	}
 	if (shown.load() && msg == WM_MOUSEWHEEL) {
 		wheel.fetch_add(-GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA);
@@ -765,29 +875,8 @@ bool Install(const D2RL::PluginContext *ctx) noexcept {
 		listener.callback = Message;
 		D2RL::SharedEvents::ListenerHandle listenerHandle = 0;
 		if (events->registerUiMessageListener(ctx, &listener, &listenerHandle) != D2RL::SharedEvents::Result::Success) return false;
-		// One route is available globally. A conflict leaves only this optional
-		// controller reopen route off; other plugins keep their route.
-		constexpr const char *title =
-			R"([{"Key":"Title","enUS":"Death Recap","deDE":"Death Recap","esES":"Death Recap","esMX":"Death Recap","frFR":"Death Recap","itIT":"Death Recap","jaJP":"Death Recap","koKR":"Death Recap","plPL":"Death Recap","ptBR":"Death Recap","ruRU":"Death Recap","zhCN":"Death Recap","zhTW":"Death Recap"}])";
-		resource.path = "data/local/lng/strings/d2rloader/death-recap/strings.json";
-		resource.bytes = title;
-		resource.byteCount = std::strlen(title);
-		const bool strings = resources->registerResource(ctx, &resource, &resourceHandle) == D2RL::Resources::Result::Success;
-		if (strings &&
-			D2RL::HasPanelServiceField(
-				panels, static_cast<uint32_t>(offsetof(D2RL::PanelService, registerControllerRoute) + sizeof(panels->registerControllerRoute))) &&
-			panels->registerControllerRoute) {
-			D2RL::Panels::ControllerRouteRegistration route{};
-			route.structSize = sizeof(route);
-			route.panel = handle;
-			route.flags = D2RL::Panels::ControllerRouteFlags::None;
-			route.placement = D2RL::Panels::ControllerRoutePlacement::AfterPlayerInventory;
-			route.localizedLabelKey = "@death-recap:Title";
-			D2RL::Panels::ControllerRouteHandle h = 0;
-			const auto result = panels->registerControllerRoute(ctx, &route, &h);
-			plog::Info("controller reopen route result %u", static_cast<unsigned>(result));
-		}
-
+		// SDK v1 switcher routes require an inventory companion. This
+		// independent death panel uses the same input path as its summary.
 		return true;
 	} catch (...) {
 		return false;
@@ -799,13 +888,20 @@ bool Open() noexcept {
 	info.structSize = sizeof(info);
 	return panels->getPanelInfo(context, handle, &info) == D2RL::Panels::Result::Success && info.presentationState == D2RL::Panels::PresentationState::Open;
 }
+void PadConnected(bool connected) noexcept {
+	if (padConnected != connected) {
+		padConnected = connected;
+		dirty = true;
+	}
+}
 bool AtDeath() noexcept { return atDeath; }
 void DeathPrompt(bool active) noexcept {
 	atDeath = active;
 	summaryVisible = false;
 	buttonBounds = 0;
 	toggleSummary = false;
-	hoveredSource = selectedSource = -1;
+	hover = activeHover = selectedSource = -1;
+	closeSummary = false;
 	if (active) Show();
 }
 void Show(bool toggle) noexcept {
@@ -824,11 +920,15 @@ void Close() noexcept {
 }
 void Input(uint32_t command) noexcept {
 	if (atDeath) {
+		if (!Open() && (command == 1 || command == 5)) Show();
 		if (summaryVisible && (command == 2 || command == 3)) {
-			hoveredSource = (selectedSource + (command == 2 ? 4 : 2)) % 4 - 1;
+			hover = activeHover = -1;
+			selectedSource = (selectedSource + (command == 2 ? sourceCount + 1 : 2)) % (sourceCount + 1) - 1;
+			dirty = true;
 		}
 		if (command == 1 || command == 5 || command == 9 || command == 8 || command == 4) {
 			summaryVisible = view::SummaryVisible(summaryVisible, command);
+			selectedSource = -1;
 			dirty = true;
 		}
 		return;
@@ -866,8 +966,10 @@ void Update(const History &history, size_t selected, size_t &page, bool preview)
 	shown = open && !atDeath;
 	if (!open) buttonBounds = 0;
 	if (atDeath && toggleSummary.exchange(false)) Input(1);
-	if (atDeath && summaryVisible && selectedSource != hoveredSource.load()) {
-		selectedSource = hoveredSource.load();
+	if (atDeath && closeSummary.exchange(false)) Input(8);
+	if (atDeath && activeHover != hover.load()) {
+		activeHover = hover.load();
+		selectedSource = -1;
 		dirty = true;
 	}
 	if (!open) {

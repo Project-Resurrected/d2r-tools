@@ -12,7 +12,7 @@ add_subdirectory(${D2RL_SDK_DIR} PluginSDK EXCLUDE_FROM_ALL)
 
 add_library(death_recap SHARED src/plugin.cpp src/native.cpp src/panel.cpp src/names.cpp src/history.cpp src/log.cpp src/death-recap.rc)
 target_compile_features(death_recap PRIVATE cxx_std_20)
-target_link_libraries(death_recap PRIVATE D2RLPlugin::D2RLPlugin user32 comctl32)
+target_link_libraries(death_recap PRIVATE D2RLPlugin::D2RLPlugin user32 comctl32 Xinput9_1_0)
 set_target_properties(death_recap PROPERTIES OUTPUT_NAME "death-recap")
 d2rlplugin_embed_config(TARGET death_recap FILE death-recap.toml)
 if(MSVC)

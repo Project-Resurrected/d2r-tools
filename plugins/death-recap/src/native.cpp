@@ -1,5 +1,6 @@
 // Contracts and ownership: docs/reverse-engineering/death-recap-static.md.
 #include "native.h"
+#include <type_traits>
 #include "scan.h"
 #include "signatures.h"
 #include "log.h"
@@ -229,11 +230,11 @@ bool Hook(const Signature& s, void* replacement, void** original) noexcept {
 }
 uint8_t* relays = nullptr;
 size_t relayCount = 0;
-bool Call(const Signature& s, void* replacement, WriteFn& original, const uint8_t* expectedTarget) noexcept {
+template<class Fn> bool Call(const Signature& s, void* replacement, Fn& original, const uint8_t* expectedTarget) noexcept {
 	const auto* start = Find(context->exeBase, s.bytes);
 	const auto* call = start ? start + s.callOffset : nullptr;
 	const auto* target = Target(call);
-	if (!target || !Executable(context->exeBase, target) || target != expectedTarget || target[0] != 0xff || target[1] != 0x25 || !relays) {
+	if (!target || !Executable(context->exeBase, target) || target != expectedTarget || (std::is_same_v<Fn, WriteFn> && (target[0] != 0xff || target[1] != 0x25)) || !relays) {
 		plog::Warn("%s off: signature/target guard failed", s.name); return false;
 	}
 	auto* relay = relays + relayCount++ * 16;
@@ -248,7 +249,7 @@ bool Call(const Signature& s, void* replacement, WriteFn& original, const uint8_
 	request.structSize = sizeof(request); request.rva = reinterpret_cast<uintptr_t>(call) - context->exeBase;
 	request.expected = call; request.expectedSize = 5; request.bytes = bytes; request.size = 5;
 	D2RL::Mutations::CommitResult result {}; result.structSize = sizeof(result);
-	original = reinterpret_cast<WriteFn>(target);
+	original = reinterpret_cast<Fn>(target);
 	const bool staged = mutations->stageBytePatch(context, tx, &request, &op) == D2RL::Mutations::Result::Success;
 	bool ok = false;
 	if (staged) {
@@ -286,7 +287,17 @@ bool Install(const D2RL::PluginContext* ctx) noexcept {
 	if (Call(LifeRegen, reinterpret_cast<void*>(Write<&regenLifeWrite, false, 6>), regenLifeWrite, setTarget)) parts |= 4;
 	if (Call(ManaRegen, reinterpret_cast<void*>(Write<&regenManaWrite, false, 8>), regenManaWrite, addTarget)) parts |= 8;
 	if (Hook(Mode, reinterpret_cast<void*>(ModeHook), reinterpret_cast<void**>(&modeOriginal))) parts |= 16;
+	else if (const auto* body = Find(ctx->exeBase, ModeBodySig)) {
+		if (Call(FatalMode, reinterpret_cast<void*>(ModeHook), modeOriginal, body - Mode.entrySize)) parts |= 1024;
+	}
 	if (Hook(Hit, reinterpret_cast<void*>(HitHook), reinterpret_cast<void**>(&hitOriginal))) parts |= 32;
+	else if (const auto* body = Find(ctx->exeBase, HitBodySig)) {
+		// SDK has no incoming hit transaction service. Observe only these
+		// guarded callers and call through the existing entry exactly once.
+		const auto* entry = body - Hit.entrySize;
+		if (Call(MeleeHit, reinterpret_cast<void*>(HitHook), hitOriginal, entry)) parts |= 256;
+		if (Call(MissileHit, reinterpret_cast<void*>(HitHook), hitOriginal, entry)) parts |= 512;
+	}
 	if (Hook(Effects, reinterpret_cast<void*>(EffectsHook), reinterpret_cast<void**>(&effectsOriginal))) parts |= 64;
 	if (Hook(Heal, reinterpret_cast<void*>(HealHook), reinterpret_cast<void**>(&healOriginal))) parts |= 128;
 	return !unsafeInstall;
