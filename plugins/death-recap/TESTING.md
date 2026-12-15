@@ -148,3 +148,9 @@ native presentation and narrow real-death/resurrection behavior, not full teleme
 The reference video's 27-50 second sequence shows source rows beside defenses and effects, with per-source detail on demand. The plugin uses stock D2R widgets and keeps the life trace. An unlinked death uses measured loss rankings instead of assigning a killer. No game art from the reference is used.
 
 The presentation test separates two units of one class, fire and lightning components, an inferred attacker, missing amounts, excess debit and negative or unavailable resistances. These are constructed reports. They do not qualify live attribution. The slot check uses the packaged development DLL and an isolated save copy. Live results and private captures are tracked separately from host tests.
+
+## Death-screen entry
+
+The earlier post-resurrection opening check describes a superseded build. The reference at 25.25-25.75 seconds shows a separate show/hide control beside resurrection. The current plugin leaves Continue to the game and starts with the summary hidden. Verify the button before continuing, mouse toggling, source hover, return to the combined view, and no automatic opening after revival. Check F8 separately. The host tests exercise source bounds, missing source components and explicit show/hide actions. They cannot verify a physical controller.
+
+On D2R 3.4 with loader 1.4.0 beta, the existing mod plugin set left Mode, Hit and Heal unavailable. Removing the peer plugins while keeping mod data and extended saves enabled all eight parts. The optional controller switcher registration returned Unsupported. Neither coexistence nor hardware controller input is qualified.

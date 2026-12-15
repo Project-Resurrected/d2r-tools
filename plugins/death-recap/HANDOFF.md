@@ -1,3 +1,5 @@
+> Death-screen update: Show Recap and Hide Recap are manual controls beside Continue. Automatic opening was removed, including after resurrection. The earlier behavior below is historical. See TESTING.md for limits.
+
 > Native UI update (2026-11-27): the mockup-driven recap, three collapsed detail sections, native texture/clipping,
 > damage bars, step graph, scrolling, keyboard/controller mappings and post-resurrection opening are implemented.
 > See TESTING.md for real-death and visual refinement evidence. The earlier broad capture acceptance matrix below

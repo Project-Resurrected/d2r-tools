@@ -37,11 +37,17 @@ size_t reportCount = 0;
 std::atomic<int> pending{0}, wheel{0};
 std::atomic<bool> shown{false};
 HWND window = nullptr;
+bool atDeath = false, summaryVisible = false;
+std::atomic<bool> toggleSummary{false};
+std::atomic<uint64_t> buttonBounds{0};
+std::atomic<int> hoveredSource{-1};
+int selectedSource = -1;
 constexpr UINT_PTR WheelSubclass = 1;
 constexpr int W = 2520, H = 1940, Top = 350, Bottom = 1640;
 struct Rect {
 	int x, y, w, h;
 };
+constexpr Rect SummaryButton{275, 20 + H / 2, 550, 112};
 struct Node {
 	std::string name, type, fields, text, sentText;
 	Rect initial{}, rect{}, sent{};
@@ -94,6 +100,7 @@ std::string Layout() {
 			 1245, 453},
 			"\"filename\":\"PANEL/Modals/Modal_No_Title_BG\"", false);
 	Add("ScaleMarker", "Widget", {W, 0, 0, 0}, "\"visible\":false", false);
+	Box("CompactFrame", {130, 1150, 2260, 660}, false, .94);
 	Box("TitlePlate", {800, -10, 920, 138}, false);
 	Label("Title", {815, 5, 890, 100}, 64, Gold, "center", false);
 	Label("Died", {170, 145, 2180, 110}, 82, Red, "center", false);
@@ -177,6 +184,18 @@ std::string Layout() {
 	Add("CloseButton", "ButtonWidget", {985, 1715, 550, 112},
 		R"("filename":"PANEL/Modals/ModalButton","onClickMessage":"PanelManager:OpenPanel:death-recap/Close","hoveredFrame":3,"pressedFrame":1,"disabledFrame":2,"textString":"Close","pointSize":48,"textColor":"$FontColorWhite")",
 		false);
+	// Keep the game's Continue button and prompt uncovered. This button
+	// shares the stock row, with the optional report below the row.
+	for (const std::string label : {"Show", "Hide"})
+		Add(label + "Summary", "ButtonWidget", SummaryButton,
+			R"("filename":"PANEL/Modals/ModalButton","hoveredFrame":3,"pressedFrame":1,"disabledFrame":2,"textString":")" + label +
+				R"( Recap","pointSize":42,"textColor":"$FontColorWhite")", false);
+	Label("CompactTitle", {180, 1170, 2160, 75}, 45, Gold, "center", false);
+	Rectangle("CompactRule", {190, 1255, 2140, 3}, Gold, .65, false);
+	Rectangle("CompactDivider", {1260, 1285, 3, 455}, Gold, .55, false);
+	Label("CompactSources", {1320, 1270, 995, 62}, 42, Gold, "left", false);
+	Label("CompactStates", {1320, 1640, 1000, 65}, 34, White, "left", false);
+	Label("CompactNote", {1320, 1710, 1000, 60}, 30, Muted, "left", false);
 	std::ostringstream o;
 	o << R"({"type":"Panel","name":"death-recap/Recap","fields":{"rect":{"x":-1260,"y":-970,"width":2520,"height":1940},"anchor":{"x":0.5,"y":0.5},"priority":100},"children":[)";
 	bool first = true;
@@ -242,6 +261,8 @@ void Present(const Report *report, size_t page, bool preview) {
 		n.visible = true;
 		n.text.clear();
 	}
+	for (auto &n : nodes)
+		if (n.name.starts_with("Compact") || n.name.ends_with("Summary")) n.visible = false;
 	Text("Title", "Death Recap");
 	Text("Died", "You Have Died");
 	Text("Context", preview ? "Synthetic preview - no character death" : "Character level and area unavailable");
@@ -300,7 +321,7 @@ void Present(const Report *report, size_t page, bool preview) {
 			}
 		}
 		const auto sources = view::RankedSources(s);
-		if (!fatal) {
+		if (!fatal || atDeath) {
 			for (const char *name : {"Attacker", "Ability", "FinalLabel", "FinalUnavailable", "FinalRule", "OverkillLabel", "OverkillUnavailable"})
 				Visible(name, false);
 			Text("KillingTitle", "Life Lost by Source   |   Killing blow unknown");
@@ -309,7 +330,8 @@ void Present(const Report *report, size_t page, bool preview) {
 				const auto &source = *sources[i];
 				if (!source.life.total) break;
 				const auto n = std::to_string(i);
-				Text("Source" + n, SourceName(r, r.timeline[source.first]));
+				const auto &event = r.timeline[source.first];
+				Text("Source" + n, SourceName(r, event) + (event.attacker.Confirmed() ? " #" + std::to_string(event.attacker.value.id) : ""));
 				Text("Loss" + n, view::Number(source.life.total) + (source.life.unknown ? "*" : ""));
 				Visible("SourceTrack" + n, true);
 				auto &bar = Get("SourceBar" + n);
@@ -320,17 +342,20 @@ void Present(const Report *report, size_t page, bool preview) {
 			const auto &d = !r.timeline.empty() && r.timeline.back().kind == Kind::Death ? r.timeline.back().defense : empty;
 			Text("ResistTitle", "Raw Resistances");
 			Text("ResistA", "Fire " + view::RawResistance(d, 39) + "    Cold " + view::RawResistance(d, 43));
-			Text("ResistB", "Lightning " + view::RawResistance(d, 41) + "    Poison " + view::RawResistance(d, 45));
+			Text("ResistB", "Ltng " + view::RawResistance(d, 41) + "    Poison " + view::RawResistance(d, 45));
 			Text("States", d.stateEvidence == Evidence::Confirmed ? "Active states: " + std::to_string(d.stateCount) + (d.statesTruncated ? "+" : "")
 															  : "States unavailable");
 		}
-		const auto rows = view::Elements(s);
+		const Source *focus = atDeath && summaryVisible && selectedSource >= 0 && size_t(selectedSource) < sources.size()
+								  ? sources[size_t(selectedSource)] : nullptr;
+		if (focus && !focus->life.total) focus = nullptr;
+		const auto rows = view::Elements(focus ? focus->elements : s.postByElement);
 		if (rows.empty()) {
 			Text("DamageEmpty", "Damage types unavailable");
 			Text("Element0", "Direct debit");
-			Text("Damage0", MeasureText(s.post));
+			Text("Damage0", MeasureText(focus ? focus->debit : s.post));
 			Text("Element1", "Life lost");
-			Text("Damage1", MeasureText(s.actualLifeLost));
+			Text("Damage1", MeasureText(focus ? focus->life : s.actualLifeLost));
 			for (int i = 0; i < 2; ++i) {
 				const auto n = std::to_string(i);
 				Visible("Element" + n, true);
@@ -359,6 +384,38 @@ void Present(const Report *report, size_t page, bool preview) {
 			bar.rect.w = int(row.fraction * 270);
 		}
 		Text("DamageNote", rows.empty() ? "Measured subtotals only  |  * Partial source" : "Life lost: " + MeasureText(s.actualLifeLost) + "  |  * Partial data");
+		if (atDeath) {
+			for (auto &node : nodes) {
+				auto &rect = node.rect;
+				const auto &name = node.name;
+				if (name.ends_with("Summary")) node.visible = name == (summaryVisible ? "HideSummary" : "ShowSummary");
+				else if (!summaryVisible) node.visible = false;
+				else if (name.starts_with("Compact")) node.visible = true;
+				else if (name.starts_with("Source") || name.starts_with("Loss")) {
+					rect.y = 1350 + (rect.y - 86);
+					if (name.starts_with("SourceTrack") || name.starts_with("SourceBar")) {
+						rect.x = 1880;
+						rect.w = rect.w * 200 / 355;
+					} else if (name.starts_with("Loss")) {
+						rect.x = 2090;
+						rect.w = 215;
+					} else {
+						rect.x = 1320;
+						rect.w = 540;
+					}
+				} else if (name.starts_with("Element") || name.starts_with("Bar") || name.starts_with("Track") ||
+						   name.starts_with("Percent") || (name.starts_with("Damage") && name != "DamageFrame")) {
+					rect.y += 896;
+				} else node.visible = false;
+			}
+			Text("CompactTitle", "Death Recap   |   Life lost: " + MeasureText(s.actualLifeLost) + "   |   " + view::Seconds(duration) + "s");
+			Text("DamageTitle", focus ? Get("Source" + std::to_string(selectedSource)).text : "Damage by Type");
+			Text("DamageNote", "Measured components only  |  * Partial");
+			Text("CompactSources", "Life Lost by Source");
+			Text("CompactStates", Get("States").text + (fatal ? "" : "   |   Killer unknown"));
+			Text("CompactNote", "Hover a source for its damage types");
+			return;
+		}
 		const int pixelStep = std::max(1, int(std::ceil(840 * uiScale / view::Graph::Columns)));
 		const size_t columns = std::clamp<size_t>(size_t(840 * uiScale / pixelStep), 1, view::Graph::Columns);
 		const int stroke = std::max(1, int(std::ceil(pixelStep / uiScale)));
@@ -518,7 +575,12 @@ bool ApplyRaw(void *root, Node *n, Rect r, bool visible) noexcept {
 	__try {
 		void *child = findChild(root, n->name.c_str());
 		if (!child) return false;
-		if (n->name.starts_with("Texture")) return true;
+		if (n->name.starts_with("Texture")) {
+			D2RL::Widgets::WidgetHandle panel = 0, image = 0;
+			return widgets->findPanel(context, "death-recap/Recap", &panel) == D2RL::Widgets::Result::Success &&
+				   widgets->findWidget(context, panel, n->name.c_str(), &image) == D2RL::Widgets::Result::Success &&
+				   widgets->setWidgetVisible(context, image, visible) == D2RL::Widgets::Result::Success;
+		}
 		auto *rect = reinterpret_cast<Rect *>(static_cast<uint8_t *>(child) + 0x70);
 		Rect initial = n->initial;
 		if (n->content) initial.y += Top;
@@ -568,6 +630,11 @@ bool ClipTextures(void *root) noexcept {
 		const float scale = float(end[0] - origin[0]) / W;
 		if (scale <= 0 || scale > 4) return false;
 		uiScale = scale;
+		if (atDeath) {
+			constexpr auto button = SummaryButton;
+			const auto x = origin[0] + int(button.x * scale), y = origin[1] + int(button.y * scale);
+			buttonBounds = uint16_t(x) | (uint64_t(uint16_t(y)) << 16) | (uint64_t(button.w * scale) << 32) | (uint64_t(button.h * scale) << 48);
+		}
 		constexpr int tops[]{0, 700, 1240}, bottoms[]{700, 1240, H};
 		for (int i = 0; i < 3; ++i) {
 			char name[20];
@@ -589,7 +656,7 @@ bool Apply() {
 	for (auto &n : nodes) {
 		auto r = n.rect;
 		bool visible = n.visible;
-		if (n.content) {
+		if (n.content && !atDeath) {
 			if (n.initial.y < 350 && nav.scroll > 0) visible = false;
 			if (n.initial.y >= 350 && n.initial.y < 810 && nav.scroll > 360) visible = false;
 			r.y += Top - nav.scroll;
@@ -614,6 +681,16 @@ bool Apply() {
 	return true;
 }
 LRESULT CALLBACK WheelProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+	// The native death modal takes priority over panel click messages. Use
+	// only the rendered button bounds, and leave the stock input untouched.
+	if (msg == WM_LBUTTONUP || msg == WM_MOUSEMOVE) {
+		const auto bounds = buttonBounds.load();
+		const int x = short(LOWORD(lp)) - short(bounds), y = short(HIWORD(lp)) - short(bounds >> 16);
+		const int width = uint16_t(bounds >> 32);
+		if (msg == WM_LBUTTONUP && x >= 0 && y >= 0 && x < width && y < int(bounds >> 48)) toggleSummary = true;
+		if (width && msg == WM_MOUSEMOVE)
+			hoveredSource = view::SourceAt(SummaryButton.x + x * SummaryButton.w / width, SummaryButton.y + y * SummaryButton.w / width);
+	}
 	if (shown.load() && msg == WM_MOUSEWHEEL) {
 		wheel.fetch_add(-GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA);
 		return 0;
@@ -722,6 +799,15 @@ bool Open() noexcept {
 	info.structSize = sizeof(info);
 	return panels->getPanelInfo(context, handle, &info) == D2RL::Panels::Result::Success && info.presentationState == D2RL::Panels::PresentationState::Open;
 }
+bool AtDeath() noexcept { return atDeath; }
+void DeathPrompt(bool active) noexcept {
+	atDeath = active;
+	summaryVisible = false;
+	buttonBounds = 0;
+	toggleSummary = false;
+	hoveredSource = selectedSource = -1;
+	if (active) Show();
+}
 void Show(bool toggle) noexcept {
 	if (!handle) return;
 	nav.Reset();
@@ -737,6 +823,16 @@ void Close() noexcept {
 	if (handle) (void)panels->closePanel(context, handle);
 }
 void Input(uint32_t command) noexcept {
+	if (atDeath) {
+		if (summaryVisible && (command == 2 || command == 3)) {
+			hoveredSource = (selectedSource + (command == 2 ? 4 : 2)) % 4 - 1;
+		}
+		if (command == 1 || command == 5 || command == 9 || command == 8 || command == 4) {
+			summaryVisible = view::SummaryVisible(summaryVisible, command);
+			dirty = true;
+		}
+		return;
+	}
 	if (!Open()) return;
 	if (command == 2) nav.focus = (nav.focus + 2) % 3;
 	if (command == 3) nav.focus = (nav.focus + 1) % 3;
@@ -767,7 +863,13 @@ void Stop() noexcept {
 void Update(const History &history, size_t selected, size_t &page, bool preview) noexcept {
 	static size_t oldPage = 0;
 	const bool open = Open();
-	shown = open;
+	shown = open && !atDeath;
+	if (!open) buttonBounds = 0;
+	if (atDeath && toggleSummary.exchange(false)) Input(1);
+	if (atDeath && summaryVisible && selectedSource != hoveredSource.load()) {
+		selectedSource = hoveredSource.load();
+		dirty = true;
+	}
 	if (!open) {
 		wasOpen = false;
 		return;

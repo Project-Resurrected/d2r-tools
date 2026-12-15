@@ -30,8 +30,8 @@ int main() {
 	std::thread producer([&] { for (uint64_t i = 1; i <= 20000; ++i) { Event item; item.sequence = i; while (!threaded.Push(item)) std::this_thread::yield(); } });
 	for (uint64_t i = 1; i <= 20000; ++i) { while (!threaded.Pop(e)) std::this_thread::yield(); CHECK(e.sequence == i); }
 	producer.join();
-	const auto settings = ParseSettings("[other]\nenabled=false\n[death-recap]\nwindow_seconds=900\nhistory_limit=0\nenabled=trueish\nauto_open=false # comment\n");
-	CHECK(settings.enabled && !settings.autoOpen && settings.windowSeconds == 60 && settings.retention == 1);
+	const auto settings = ParseSettings("[other]\nenabled=false\n[death-recap]\nwindow_seconds=900\nhistory_limit=0\nenabled=trueish\nauto_open=true # comment\n");
+	CHECK(settings.enabled && settings.windowSeconds == 60 && settings.retention == 1);
 	CHECK(ParseSettings("[death-recap]\nwindow_seconds=2junk\nhistory_limit=-1\n").windowSeconds == 10);
 	Rolling<8> rolling; rolling.Reset(7, 0);
 	e = Sample({1000, 500, 1000, 500}); e.session = 7; e.sequence = 1; CHECK(rolling.Push(e));

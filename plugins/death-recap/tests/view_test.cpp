@@ -37,7 +37,7 @@ int main() {
 	gap.timeline.back().sequence = 2;
 	gap.timeline.back().life.after = {};
 	CHECK(!view::Life(gap).columns[80].known);
-	const auto rows = view::Elements(Summarize(preview));
+	const auto rows = view::Elements(Summarize(preview).postByElement);
 	CHECK(rows.size() == 4 && rows[0].element == 2 && rows[0].fraction > .63 && rows[0].fraction < .65);
 	Report mixed;
 	Event hit;
@@ -73,11 +73,17 @@ int main() {
 	CHECK(view::RawResistance(d, 39) == "-10%" && view::RawResistance(d, 43) == "--");
 	d.stats[0].amount.evidence = Evidence::Inferred;
 	CHECK(view::RawResistance(d, 39) == "--");
+	CHECK(view::SourceAt(1320, 1350) == 0 && view::SourceAt(1690, 1420) == 1 && view::SourceAt(2304, 1544) == 2);
+	CHECK(view::SourceAt(1320, 1545) == -1 && view::SourceAt(1300, 1400) == -1);
+	CHECK(view::Elements(ranked[0]->elements).front().element == 2 && view::Elements(ranked[2]->elements).empty());
+	CHECK(!view::SummaryVisible(false, 0) && !view::SummaryVisible(false, 11));
+	CHECK(view::SummaryVisible(false, 5) && !view::SummaryVisible(true, 4));
+	CHECK(view::SummaryVisible(false, 1) && !view::SummaryVisible(true, 1));
 	Summary s;
 	s.postByElement[0] = {100, 1, 0};
 	s.postByElement[2] = {300, 1, 1};
 	s.postByElement[4] = {0, 1, 0};
-	auto sorted = view::Elements(s);
+	auto sorted = view::Elements(s.postByElement);
 	CHECK(sorted.size() == 2 && sorted[0].element == 2 && sorted[0].partial && sorted[0].fraction == .75);
 	CHECK(view::Number(1842 * 256) == "1,842");
 	CHECK(view::Number(0) == "0");

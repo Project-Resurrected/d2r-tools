@@ -4,7 +4,7 @@
 #include <algorithm>
 namespace recap {
 struct Settings {
-	bool enabled = true, autoOpen = true;
+	bool enabled = true;
 	uint32_t windowSeconds = 10, retention = 20;
 };
 inline std::string_view Trim(std::string_view s) noexcept {
@@ -25,8 +25,8 @@ inline Settings ParseSettings(std::string_view text) noexcept {
 		const auto eq = line.find('=');
 		if (eq == line.npos) continue;
 		const auto key = Trim(line.substr(0, eq)), value = Trim(line.substr(eq + 1));
-		if (key == "enabled" || key == "auto_open") {
-			if (value == "true" || value == "false") (key == "enabled" ? s.enabled : s.autoOpen) = value == "true";
+		if (key == "enabled") {
+			if (value == "true" || value == "false") s.enabled = value == "true";
 		} else {
 			uint32_t n = 0;
 			const auto result = std::from_chars(value.data(), value.data() + value.size(), n);

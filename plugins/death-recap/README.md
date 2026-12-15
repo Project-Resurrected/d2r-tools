@@ -2,13 +2,19 @@
 
 An unreleased D2RLoader plugin that records measured health and mana changes before your character dies and presents a native recap with local history. This is an alpha implementation with **partial coverage**, not a release or a claim of complete combat telemetry. Native UI refinement and narrow real-death/resurrection checks have passed on 3.4; the broader combat coverage matrix remains unverified.
 
+## At death
+
+Choose **Show Recap** beside Continue to see the report while dead. **Hide Recap** returns to the prompt. Continue remains D2R's own action. Neither death nor resurrection opens the report automatically. Older configs with `auto_open` are ignored. After revival use F8 for the full timeline, defenses and attacker pages.
+
+Hover a listed source to see its measured damage types. Move off the rows for the combined breakdown. When type data is missing, the panel shows the requested direct debit and measured life lost separately. Raw state counts include beneficial and harmful states.
+
 ## Features
 
 - Guarded local HP/mana commit and healing observations, separate regeneration endpoints, and one report per observed local death.
 - Native recap with a killing-blow summary, sorted elemental bars, a life step graph with healing markers, and three initially collapsed detail sections. Missing attribution and amounts remain explicitly unavailable.
 - Reopen the latest report, scroll and page its advanced telemetry, and retain bounded local history. Storage runs on a worker outside combat callbacks.
 
-When the killing blow is unknown, the top panel ranks up to three sources by measured life loss alongside raw resistances and the observed state count. Bars use all measured damage-event life loss as the denominator, including unknown sources. Open Attacker Details for every source, unit ID and observed damage type. The unknown group combines events without confirmed attacker identity. A source can be a projectile or other unit. It does not establish ownership or a fatal hit.
+When the killing blow is unknown, the full panel ranks up to three sources by measured life loss alongside raw resistances and the observed state count. Bars use all measured damage-event life loss as the denominator, including unknown sources. Open Attacker Details for every source, unit ID and observed damage type. The unknown group combines events without confirmed attacker identity. A source can be a projectile or other unit. It does not establish ownership or a fatal hit.
 
 Direct debit is the amount requested before life is clamped. It can differ from actual loss. Element percentages use only measured positive components after damage effects, before possible subsequent adjustments. Missing components are never filled from the debit, life change or resistance stats. An asterisk marks incomplete observations. A dash pair means a raw resistance was unavailable. State counts include all observed states, with a plus for truncation, and do not identify harmful effects.
 
@@ -32,7 +38,9 @@ powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Plugin death-recap -Te
 
 | Input | Action |
 |---|---|
-| F8 | Dismiss or reopen latest recap |
+| F8 | Show or hide the summary while dead, otherwise toggle the latest full recap |
+| Controller RB / LB while dead | Show / hide summary |
+| Controller D-pad up / down while dead | Cycle the three source rows and combined breakdown |
 | Mouse | Click a section to expand/collapse; use Previous / Next for detail pages and Close to dismiss |
 | Mouse wheel / Home / End | Scroll the recap |
 | W / S | Select previous / next section |
@@ -45,7 +53,7 @@ powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Plugin death-recap -Te
 | Controller LB / RB | Previous / next detail page |
 | Controller B | Dismiss |
 
-Keyboard actions are rebindable in the loader. Controller reopen uses an optional native UI-switcher route after inventory. The SDK allows one global route; another plugin's route is preserved if it conflicts. Automatic opening waits until the normal death confirmation and resurrection finish; it does not dismiss or replace the stock death prompt. Reopening resets all sections. Keyboard/mouse and resurrection have been checked live; a physical controller has not.
+Keyboard actions are rebindable in the loader. Controller reopen uses an optional native UI-switcher route after inventory. The SDK allows one global route; another plugin's route is preserved if it conflicts. The tested loader returned Unsupported for the optional controller switcher route. The death-screen controls are independent of this route. Reopening resets all sections. Keyboard/mouse and resurrection have been checked live; a physical controller has not.
 
 ## Configuration
 
@@ -55,7 +63,6 @@ The embedded defaults are consumed at load; restart after edits.
 |---|---|---|
 | `enabled` | `true` | Enable observations and presentation |
 | `window_seconds` | `10` | Rolling report window, clamped to 1â€“60 seconds |
-| `auto_open` | `true` | Open the recap after the recorded death is confirmed and the character resurrects |
 | `history_limit` | `20` | Maximum retained reports, clamped to 1â€“100 |
 
 Malformed settings retain their defaults. Reports and `latest-export.json` live under `%LOCALAPPDATA%/D2RLoader/death-recap/`, outside character saves. History uses a versioned numeric schema, atomic replacement and a 32 MiB disk limit; the oldest reports are omitted from disk if necessary. Missing/corrupt/unsupported history starts empty in memory and never changes a character. History format 2 preserves level and localized area context and reads earlier format-1 reports. An export contains raw resource units, field evidence, events, names and defenses; unavailable amounts use JSON null. Defense stats retain native stat units. Timestamps are monotonic process/boot-relative milliseconds, not wall-clock dates.

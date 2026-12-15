@@ -39,7 +39,7 @@ std::atomic<bool> uiQueued {false}, gameQueued {false}, stopping {false};
 std::atomic<uint32_t> action {0};
 std::atomic<int> storageResult {0};
 bool panelReady = false;
-std::atomic<bool> recapAfterRevive{false};
+
 recap::Controller controller;
 std::filesystem::path historyPath;
 std::thread writer;
@@ -90,7 +90,7 @@ void Accept(recap::Report report, bool sampled) {
 	if (history.size() > settings.retention) history.erase(history.begin());
 	selected = history.size() - 1; page = 0;
 	ScheduleSave();
-	if (settings.autoOpen) recapAfterRevive = true;
+	recap::panel::DeathPrompt(true);
 }
 void Consume(const recap::Event& e, bool sampled = false) {
 	if (consumerToken != e.session || consumerSampled != sampled) { consumerToken = e.session; consumerSampled = sampled; rolling.Reset(e.session, e.ms); }
@@ -130,6 +130,11 @@ void UiTask(const D2RL::PluginContext* ctx, void*) noexcept {
 		auto command = action.exchange(0);
 		const auto controllerCommand = controller.Poll(recap::panel::Open());
 		if (!command) command = controllerCommand;
+		if (recap::panel::AtDeath() && command && command != 6) {
+			// The game owns Continue. Only change the summary on explicit input.
+			recap::panel::Input(command);
+			command = 0;
+		}
 		if (command == 10 || command == 14) {
 			previewHistory = {recap::PreviewReport(command == 14)};
 			previewActive = true;
@@ -162,12 +167,12 @@ void OnLife(const D2RL::PluginContext*, const D2RL::Lifecycle::GameplayEvent* e,
 		lifeToken = (uint64_t(++epoch) << 32) | UINT32_MAX;
 		recap::panel::Close();
 		gameQueued = false;
-		recapAfterRevive = false;
+		recap::panel::DeathPrompt(false);
 	} else {
 		lifeToken = (uint64_t(++epoch) << 32) | e->playerId;
 		if (e->kind == D2RL::Lifecycle::GameplayEventKind::PlayerResurrected) {
 			recap::panel::Close();
-			if (recapAfterRevive.exchange(false)) action = 9;
+			recap::panel::DeathPrompt(false);
 		}
 	}
 	clientBaseline = clientDead = false; clientSequence = 0; consumerToken = 0;

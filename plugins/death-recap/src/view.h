@@ -63,11 +63,20 @@ struct ElementRow {
 	double fraction;
 	bool partial;
 };
-inline std::vector<ElementRow> Elements(const Summary &s) {
+inline bool SummaryVisible(bool visible, uint32_t command) {
+	if (command == 1) return !visible;
+	if (command == 5 || command == 9) return true;
+	if (command == 4 || command == 8) return false;
+	return visible;
+}
+inline int SourceAt(int x, int y) {
+	return x >= 1320 && x < 2305 && y >= 1350 && y < 1545 ? (y - 1350) / 65 : -1;
+}
+inline std::vector<ElementRow> Elements(const std::array<Measure, static_cast<size_t>(Element::Count)> &amounts) {
 	std::vector<ElementRow> rows;
 	int64_t total = 0;
-	for (size_t i = 0; i < s.postByElement.size(); ++i) {
-		const auto &m = s.postByElement[i];
+	for (size_t i = 0; i < amounts.size(); ++i) {
+		const auto &m = amounts[i];
 		if (m.known && m.total > 0) {
 			rows.push_back({i, m.total, 0, m.unknown != 0});
 			total += m.total;
