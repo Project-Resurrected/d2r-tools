@@ -76,7 +76,8 @@ BurnFn burn;
 StatFn regenRate;
 struct RateContext {
 	RateOwners applied{};
-	std::array<Field<Unit>, 32> seen{};
+	std::array<Field<Unit>, 256> seen{};
+	uint64_t applications = 0;
 	size_t next = 0;
 	Tick pending{};
 	void* target = nullptr;
@@ -112,15 +113,18 @@ RateSnapshot ReadRates(void* u) noexcept {
 					else start = Read<uint32_t>(values, offset + 8);
 				}
 				if (rate >= 0) { out.gain += rate; continue; }
-				if (out.count == out.lists.size() || rate == INT32_MIN ||
-				    (state != 2 && state != 62 && state != 115)) return {};
+				if (rate == INT32_MIN) return {};
+				if (out.count == out.lists.size() || (state != 2 && state != 62 && state != 115)) {
+					out.unclassified -= rate;
+					continue;
+				}
 				const float expiry = Read<float>(l, 0x24);
 				if (!(expiry >= 0 && expiry < 4294967296.)) return {};
 				out.lists[out.count++] = {reinterpret_cast<uintptr_t>(l), state, Read<uint32_t>(l, 8),
 				    Read<uint32_t>(l, 12), start, uint32_t(expiry), -rate};
 			}
 		}
-		out.valid = out.gain <= INT32_MAX;
+		out.valid = out.gain <= INT32_MAX && out.unclassified <= INT32_MAX;
 	} __except (EXCEPTION_EXECUTE_HANDLER) { return {}; }
 	return out;
 }
@@ -133,17 +137,19 @@ void Remember(const Field<Unit>& unit) noexcept {
 		}
 	rates.seen[rates.next++ % rates.seen.size()] = unit;
 }
-template<class Fn, class... Args> uint64_t ApplyRate(uint32_t state, Fn original, void* source, void* u, Args... args) noexcept {
+template<class Fn, class... Args> uint64_t ApplyRate(uint32_t state, Fn original, void* source, void* u, int offered, Args... args) noexcept {
 	RateSnapshot before;
 	Event event;
+	uint64_t stamp = 0;
 	__try {
 		if (Local(u) && !dead) {
+			stamp = ++rates.applications;
 			before = ReadRates(u);
 			if (before.valid) SourceContext(event, nullptr, source);
 		}
 	} __except (EXCEPTION_EXECUTE_HANDLER) { before.valid = false; }
-	const auto result = original(source, u, args...);
-	if (before.valid) BindRate(rates.applied, before, ReadRates(u), state, event.attacker);
+	const auto result = original(source, u, offered, args...);
+	if (stamp) BindRate(rates.applied, before, ReadRates(u), state, event.attacker, offered, stamp != rates.applications);
 	return result;
 }
 uint64_t OnPoison(void* source, void* u, int rate, int duration, int a, int b, int c) noexcept {
@@ -163,15 +169,22 @@ Tick Components(const RateSnapshot& active, int32_t rate) noexcept {
 		auto& part = tick.losses[tick.count++];
 		part = {list.state, list.amount, {}, list.start, list.expiry};
 		if (list.state == 62) {
+			part.binding = Binding::Wound;
 			// Wound lists are keyed by attacker. Only recover class from a
 			// confirmed observation of this instance in the current life.
 			for (const auto& item : rates.seen)
 				if (item.Confirmed() && item.value.type == list.type && item.value.id == list.id) part.source = item;
 		} else {
 			for (const auto& owner : rates.applied)
-				if (owner.list == list) part.source = owner.source;
+				if (owner.list == list) {
+					part.source = owner.source;
+					part.binding = owner.binding;
+					part.offered = owner.offered;
+				}
 		}
 	}
+	if (active.unclassified)
+		tick.losses[tick.count++] = {0, int32_t(active.unclassified), {}, 0, 0, Binding::Untracked};
 	return tick;
 }
 int32_t ReadTickRate(void* u, int32_t id, int32_t layer) noexcept {
@@ -211,11 +224,6 @@ bool Before(void* u, Endpoints& out) noexcept {
 	__try { if (!Local(u) || !Begin(u)) return false; out = Get(u); return true; }
 	__except (EXCEPTION_EXECUTE_HANDLER) { stopped = true; return false; }
 }
-Amount Attempted(void* u) noexcept {
-	__try { if (auto* t = Current(u)) return Confirm(Read<int32_t>(t->block, 0x134)); }
-	__except (EXCEPTION_EXECUTE_HANDLER) { stopped = true; }
-	return {};
-}
 void After(void* u, Endpoints before, bool isolated, Kind kind, uint64_t nested, int32_t resource, Amount attempted = {}, const Event* commit = nullptr, void* block = nullptr) noexcept {
 	__try {
 		const auto after = Get(u);
@@ -223,7 +231,7 @@ void After(void* u, Endpoints before, bool isolated, Kind kind, uint64_t nested,
 		auto* transaction = Current(u);
 		if (commit || transaction) {
 			e = commit ? *commit : transaction->metadata;
-			if (kind == Kind::Damage && resource == 6) {
+			if (kind == Kind::Damage && resource == 6 && e.debitWitness) {
 				e.damage.post = attempted;
 				if (attempted.Confirmed() && attempted.value >= 0 && before.life >= 0)
 					e.damage.overkill = Confirm(static_cast<int32_t>(std::max<int64_t>(0, int64_t(attempted.value) - before.life)));
@@ -283,9 +291,8 @@ template<WriteFn* Original, bool Isolated, int32_t Resource> uint64_t Write(void
 	Endpoints before;
 	const bool observe = Before(u, before);
 	const uint64_t nested = observe ? mutationsSeen : 0;
-	const Amount attempted = observe && Isolated && Resource == 6 ? Attempted(u) : Amount{};
 	const uint64_t result = (*Original)(u, id, value, layer);
-	if (observe) After(u, before, Isolated, Isolated ? Kind::Damage : Kind::Regen, nested, Resource, attempted);
+	if (observe) After(u, before, Isolated, Isolated ? Kind::Damage : Kind::Regen, nested, Resource);
 	return result;
 }
 int32_t HealHook(void* u, int32_t offered) noexcept {
@@ -325,7 +332,7 @@ extern "C" uint64_t RecapLifeWrite(void* u, int32_t id, int32_t value, int32_t l
 		}
 	} __except (EXCEPTION_EXECUTE_HANDLER) { commit = {}; }
 	const auto result = lifeWrite(u, id, value, layer);
-	After(u, before, true, Kind::Damage, nested, 6, attempted > 0 ? Confirm(attempted) : Amount{}, &commit, block);
+	After(u, before, true, Kind::Damage, nested, 6, commit.debitWitness ? Confirm(attempted) : Amount{}, &commit, block);
 	return result;
 }
 void Enter(void* game, void* attacker, void* victim, void* block) noexcept {
@@ -333,6 +340,7 @@ void Enter(void* game, void* attacker, void* victim, void* block) noexcept {
 		if (depth <= transactions.size()) {
 			auto& t = transactions[depth - 1]; t = {}; t.block = block; t.victim = victim;
 			SourceContext(t.metadata, game, attacker);
+			if (Local(victim) && !dead) Remember(t.metadata.attacker);
 		}
 	} __except (EXCEPTION_EXECUTE_HANDLER) { stopped = true; }
 }

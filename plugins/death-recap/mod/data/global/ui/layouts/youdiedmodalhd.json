@@ -32,7 +32,7 @@
     },
     {
       "type": "NineTileImageWidget",
-      "name": "ActionBridge",
+      "name": "DeathRecapBridgeV1",
       "fields": {
         "rect": {
           "x": -446,

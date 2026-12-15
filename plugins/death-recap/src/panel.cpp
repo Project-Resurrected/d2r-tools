@@ -6,6 +6,8 @@
 #include "log.h"
 #include <atomic>
 #include <map>
+#include <fstream>
+#include <filesystem>
 #include <commctrl.h>
 
 namespace recap::panel {
@@ -172,6 +174,8 @@ bool BuildNodes(const D2RL::ResourceService *resources) {
 	const Rect band{437, BandTop, 1646, ColumnsTop - BandTop};
 	Rectangle("CardBand", band, {20, 15, 10}, .52);
 	Label("CardTotal", {band.x, band.y + 3, band.w, band.h}, 38, White, "center");
+	Label("CardScope", {band.x + 28, band.y + 3, 394, band.h}, 27, Gold);
+	Label("CardNet", {band.x + band.w - 422, band.y + 3, 394, band.h}, 27, Gold, "right");
 	Box("CardLeft", {437, ColumnsTop, 818, 837}, .32);
 	Box("CardRight", {1265, ColumnsTop, 818, 837}, .32);
 	// Keep the full sprite (including its end cap) inside the nine-tile rails.
@@ -184,6 +188,7 @@ bool BuildNodes(const D2RL::ResourceService *resources) {
 		Rectangle(id + "Tone", {x + 16, y + 3, inner - 20, 62}, {34, 22, 9}, .34);
 		Label(std::string("Card") + name, {x + 29, y + 1, inner - 52, 68}, id == "CardHeadTypes" ? 35 : 38, Gold);
 	}
+	Label("CardSourceGap", {right + 310, headerY + 2, inner - 338, 68}, 26, White, "right");
 	Label("CardBleed", {right + 335, 598, inner - 360, 68}, 28, White, "right");
 	Label("CardBasis", {left + 377, headerY + 2, inner - 405, 68}, 26, White, "right");
 	for (int i = 0; i < 6; ++i) {
@@ -257,9 +262,12 @@ void PresentSummary(const Report &r, const Summary &s, const std::vector<const S
 	Text("CardTitle", "Death Summary");
 	const auto display = view::Readout(s.actualLifeLost, s.impact);
 	Text("CardTotal", view::DamageLine(r, s.actualLifeLost, display.loss));
+	Text("CardScope", view::Coverage(r, s));
+	Text("CardNet", view::NetChange(r));
+	Text("CardSourceGap", s.noAttacker ? view::Number(s.noAttacker) + " HP unassigned" : "");
 	Text("CardTypes", "Damage Taken");
 	Text("CardAttackers", "Attackers");
-	Text("CardBasis", "Before overkill");
+	Text("CardBasis", s.impact.missingTypes || s.impact.missingLife ? "Partial pre-cap" : "Before overkill");
 	Text("CardEffects", "Debuffs");
 	Visible("CardBleed", s.impact.types[Bleeding].total > 0);
 	Text("CardBleed", "Bleeding  " + display.types[Bleeding]);
@@ -272,11 +280,12 @@ void PresentSummary(const Report &r, const Summary &s, const std::vector<const S
 		if (present) Text("CardState" + n, effects[i]);
 	}
 	sourceCount = int(std::count_if(sources.begin(), sources.end(), [](auto source) { return source->life.total > 0; }));
-	Text("CardCount", "Hits Taken:");
+	Text("CardCount", view::HitLabel(r, s));
 	const auto hits = view::HitsTaken(r, s);
-	Text("CardHits", hits);
-	Visible("CardHitsFrame", !hits.empty());
-	Visible("CardCount", !hits.empty());
+	const bool unavailable = hits.empty() && (s.uncertainHits || view::PartialDamage(r, s));
+	Text("CardHits", unavailable ? "Unavailable" : hits);
+	Visible("CardHitsFrame", unavailable || !hits.empty());
+	Visible("CardCount", unavailable || !hits.empty());
 	const auto total = s.actualLifeLost.total;
 	const int focus =
 		activeHover >= 0 && activeHover < view::RingSteps ? view::Sector(sources, total, activeHover) : selectedSource;
@@ -481,7 +490,27 @@ void WatchInput() {
 	if (SetWindowSubclass(hwnd, RecapProc, RecapSubclass, 0)) window = hwnd;
 }
 } // namespace
+// No geometry or input assumptions about a stock or older death screen.
+// The SDK does not expose the merged contents of packed UI archives.
+bool CompatibleLayout(const D2RL::PluginContext* ctx) noexcept {
+	try {
+		if (!ctx->modDirectory || !ctx->activeMod || !*ctx->activeMod) return false;
+		const auto data = std::filesystem::path(ctx->modDirectory) /
+		                  (std::filesystem::u8path(ctx->activeMod).wstring() + L".mpq");
+		if (std::filesystem::is_regular_file(data)) return false;
+		std::ifstream file(data / L"data/global/ui/layouts/youdiedmodalhd.json", std::ios::binary | std::ios::ate);
+		if (!file || file.tellg() <= 0 || file.tellg() > 128 * 1024) return false;
+		std::string layout(size_t(file.tellg()), ' ');
+		file.seekg(0);
+		return file.read(layout.data(), std::streamsize(layout.size())) &&
+		       view::CompatibleBanner(layout);
+	} catch (...) { return false; }
+}
 bool Install(const D2RL::PluginContext *ctx) noexcept {
+	if (!CompatibleLayout(ctx)) {
+		plog::Warn("summary UI disabled: matching loose HD death layout required");
+		return false;
+	}
 	context = ctx;
 	const D2RL::ResourceService *resources = nullptr;
 	if (ctx->QueryService(&panels) != D2RL::ServiceQueryResult::Success || !D2RL::HasPanelServiceField(panels, D2RL::PanelServiceRequiredSize) ||

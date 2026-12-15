@@ -88,3 +88,10 @@ Exercise the rolling window exactly at its inclusive cutoff and one event past
 capacity. Confirm a rejected feed write creates a visible sequence gap on the
 next delivery and that the death marker survives pressure. A balanced resource
 ledger alone cannot prove a complete capture.
+
+For the layout guard, check an absent layout and an older version without
+the bridge marker. Expect the stock Continue action and no recap controls.
+For loopback play, use separate disposable saves with identical trusted mods
+and matching gameplay fingerprints. Confirm that a local death adds no report
+on the other client, then compare isolated local loss against replicated
+net change. Recheck both characters after resurrection.

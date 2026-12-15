@@ -122,6 +122,20 @@ inline Summary Summarize(const Report& report) {
 		if (e.kind == Kind::Regen && e.tick.measured && GrossKnown(e.life)) {
 			for (size_t j = 0; j < e.tick.count; ++j) {
 				const auto& loss = e.tick.losses[j];
+				if (!loss.state) {
+					const Amount value{loss.raw, Evidence::Confirmed};
+					s.actualLifeLost.Add(value);
+					s.noAttacker += loss.raw;
+					s.untyped += loss.raw;
+					s.impact.total += loss.raw;
+					s.impact.missingTypes += loss.raw;
+					auto& missing = s.sources[std::nullopt];
+					if (!missing.life.total) missing.first = index;
+					missing.life.Add(value);
+					missing.impact.total += loss.raw;
+					missing.impact.missingTypes += loss.raw;
+					continue;
+				}
 				const auto type = loss.state == 62 ? Bleeding : size_t(loss.state == 2 ? Element::Poison : Element::Fire);
 				const Amount amount{loss.raw, Evidence::Confirmed};
 				auto& source = s.sources[Key(loss.source)];

@@ -37,6 +37,17 @@ void WriterCases() {
 	after.frame++;
 	BindRate(owners, after, after, 2, a);
 	CHECK(owners[0].source.value.id == 8); // unchanged older list
+	before = after;
+	after.frame++;
+	BindRate(owners, before, after, 2, a);
+	CHECK(owners[0].source.Confirmed() && owners[0].source.value.id == 8);
+	BindRate(owners, before, {}, 115, a);
+	CHECK(owners[0].source.Confirmed());
+	BindRate(owners, before, {}, 2, a);
+	CHECK(!owners[0].source.Confirmed());
+	after.lists[0].start = after.frame;
+	BindRate(owners, before, after, 2, b, 920, true);
+	CHECK(!owners[0].source.Confirmed() && owners[0].binding == Binding::Nested);
 }
 void BurstCases() {
 	static Feed<2048> feed;
@@ -81,6 +92,24 @@ void RateCases() {
 	CHECK(!MeasureTick(e, t));
 	e.life.before = C(300);
 	CHECK(!MeasureTick(e, t)); // clipped mixed rates have no allocation
+	CHECK(e.tick.clipped && !e.tick.measured);
+	Event floor = E(5, 300, Kind::Regen, {C(739), C(256), {}, {}});
+	floor.maxLife = C(5000);
+	Tick mixed;
+	mixed.gain = 128; mixed.rate = -1350; mixed.count = 4;
+	mixed.losses[0] = {2, 920};
+	for (size_t i = 1; i <= 3; ++i) mixed.losses[i] = {62, 186};
+	CHECK(!MeasureTick(floor, mixed) && floor.tick.clipped && !GrossKnown(floor.life));
+	Report clipped;
+	clipped.timeline.push_back(floor);
+	CHECK(Summarize(clipped).regenDecrease == 483 && !Summarize(clipped).actualLifeLost.known);
+	mixed.losses[3] = {0, 186, {}, 0, 0, Binding::Untracked};
+	floor.life = {C(3350), C(2000), {}, {}};
+	CHECK(MeasureTick(floor, mixed));
+	clipped.timeline[0] = floor;
+	const auto split = Summarize(clipped);
+	CHECK(split.actualLifeLost.total == 1478 && split.impact.types[Bleeding].total == 372);
+	CHECK(split.impact.missingTypes == 186 && split.impact.types[4].total == 920);
 	t.count = 1; t.gain = 0; t.rate = -840;
 	CHECK(MeasureTick(e, t) && e.life.lost.value == 44);
 	t.losses[0].state = 115;

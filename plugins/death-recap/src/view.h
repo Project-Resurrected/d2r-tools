@@ -128,6 +128,11 @@ inline std::string DamageLine(const Report &r, const Measure &loss, const std::s
 	if (r.deathMs <= start) return "Damage interval unavailable";
 	return "Taken " + amount + " damage in " + Seconds(r.deathMs - start) + " seconds";
 }
+inline bool CompatibleBanner(const std::string& layout) {
+	return layout.find("DeathRecapBridgeV1") != std::string::npos &&
+	       layout.find("ContinueButton") != std::string::npos &&
+	       layout.find("YouDiedModalMessage:Continue") != std::string::npos;
+}
 inline bool SummaryVisible(bool visible, uint32_t command) {
 	if (command == 1) return !visible;
 	if (command == 5) return true;
@@ -154,6 +159,30 @@ inline int Sector(const std::vector<const Source *> &sources, int64_t total, int
 		if (cumulative * (2 * RingSteps) > total * (2 * step + 1)) return int(i);
 	}
 	return -1;
+}
+// Keep amount, attribution and count distinct. A net gain can also
+// contain an unresolved loss. No cursor or highlighted row is required.
+inline bool PartialDamage(const Report& r, const Summary& s) {
+	return PartialWindow(r) || !r.life.Complete() || s.actualLifeLost.unknown;
+}
+inline std::string Coverage(const Report& r, const Summary& s) {
+	if (r.replicated) return "Network snapshots";
+	if (s.actualLifeLost.unknown || r.life.unresolvedTransitions || r.life.missingEndpoints)
+		return "Partial damage";
+	if (r.sequenceGap || r.feedDropped || r.rejected) return "Recording gap";
+	if (PartialDamage(r, s)) return "Partial window";
+	return {};
+}
+inline std::string NetChange(const Report& r) {
+	if (!r.life.unresolvedTransitions) return {};
+	const auto n = r.life.unresolvedNet;
+	if (!n) return "Net HP unchanged";
+	return std::string(n < 0 ? "Net HP drop  " : "Net HP gain  ") + Number(n < 0 ? -n : n);
+}
+inline std::string HitLabel(const Report& r, const Summary& s) {
+	if (r.replicated || !s.hits) return "Hits Taken";
+	if (s.uncertainHits || PartialDamage(r, s)) return "Confirmed hits";
+	return "Hits Taken";
 }
 inline std::string HitsTaken(const Report &r, const Summary &s) {
 	if (r.replicated || !s.hits) return {};
@@ -185,8 +214,10 @@ inline std::vector<std::string> Observations(const Report& r, const Summary& s) 
 	if (s.noAttacker) lines.push_back("No source for " + Number(s.noAttacker) + " HP");
 	if (r.sequenceGap || r.feedDropped || r.rejected || r.windowTruncated || s.uncertainHits)
 		lines.push_back("Incomplete recording");
-	if (r.life.netDecreases && s.actualLifeLost.known)
+	if ((r.life.unresolvedTransitions || s.actualLifeLost.unknown || r.life.netDecreases) && s.actualLifeLost.known)
 		lines.push_back("Confirmed damage only");
+	if (r.life.netIncreases && r.life.unresolvedTransitions)
+		lines.push_back("Net HP increases: " + Number(r.life.netIncreases));
 	if (s.regenDecrease)
 		lines.push_back("Net regen loss: " + Number(s.regenDecrease));
 	if (r.life.netDecreases > s.regenDecrease)

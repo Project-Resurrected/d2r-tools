@@ -70,7 +70,8 @@ template <class A> void EventWire(A &a, Event &e, bool extended = true, bool com
 		for (size_t i = 0; i < e.tick.count; ++i) {
 			auto& l = e.tick.losses[i];
 			a(l.state); a(l.raw); UnitWire(a, l.source); a(l.start); a(l.expiry);
-			if (l.raw <= 0 || (l.state != 2 && l.state != 62 && l.state != 115)) a.ok = false;
+			if (!l.state) l.binding = Binding::Untracked;
+			if (l.raw <= 0 || (!l.state && l.source.Confirmed()) || (l.state && l.state != 2 && l.state != 62 && l.state != 115)) a.ok = false;
 			loss += l.raw;
 		}
 		if (e.kind != Kind::Regen || !GrossKnown(e.life) || e.life.lost.value != loss ||
@@ -121,7 +122,12 @@ std::string Encode(const History& history) {
 			a.out << '\n';
 		}
 		a.out << r.timeline.size() << '\n';
-		for (auto& e : r.timeline) { EventWire(a, e); if (!a.ok) return {}; a.out << '\n'; }
+		for (auto& e : r.timeline) {
+			if (!e.tick.measured) e.tick = {}; // diagnostic offers are live-export only
+			EventWire(a, e);
+			if (!a.ok) return {};
+			a.out << '\n';
+		}
 	}
 	return a.out.str();
 }
@@ -262,12 +268,16 @@ std::string Json(const Report& r) {
 		}
 		o << ",\"debit_witness\":" << e.debitWitness << ",\"first_hit_loss\":" << e.firstHitLoss;
 		o << ",\"absorb_offer\":"; AmountJson(o, e.damage.absorbOffer);
-		if (e.tick.measured) {
-			o << ",\"frame\":" << e.tick.frame << ",\"rate_raw\":" << e.tick.rate << ",\"periodic\":[";
+		if (e.tick.measured || e.tick.clipped) {
+			o << ",\"frame\":" << e.tick.frame << ",\"rate_raw\":" << e.tick.rate
+			  << ",\"gain_rate_raw\":" << e.tick.gain
+			  << (e.tick.clipped ? ",\"clipped_offers\":[" : ",\"periodic\":[");
 			for (size_t i = 0; i < e.tick.count; ++i) {
 				const auto& l = e.tick.losses[i];
 				if (i) o << ',';
-				o << "{\"state\":" << l.state << ",\"loss_raw\":" << l.raw << ",\"source\":";
+				o << "{\"state\":" << l.state
+				  << (e.tick.clipped ? ",\"rate_raw\":" : ",\"loss_raw\":") << l.raw
+				  << ",\"binding\":" << int(l.binding) << ",\"offer_raw\":" << l.offered << ",\"source\":";
 				UnitJson(o, l.source);
 				o << ",\"start_frame\":";
 				if (l.start) o << l.start; else o << "null";

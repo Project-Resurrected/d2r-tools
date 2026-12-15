@@ -88,3 +88,22 @@ hit from timing alone. Do not reconstruct hit counts from replicated snapshots.
 
 Keep the game dump, extracted assets, saves, exports and captures private. Record
 the tested commit, loader, companion order and remaining gaps on the pull request.
+
+## Scope and live export
+
+The ledger separates window coverage, uncertain hit counts, unassigned source
+credit and unresolved resource changes. A joined client can have the exact
+net drop across replicated samples with no authoritative attacker or hit
+count. In a loopback test, two host deaths each lost 320 HP. A guest fell
+from 5,220 HP to zero across ten sample changes. No host events belonged to
+the guest. A host-side per-player feed and an agreed loader network channel
+would be required to relay those transactions. Do not associate by time.
+
+Only explicit live JSON export includes the pre-clamp operands of a clipped
+mixed tick. They are diagnostic offers, excluded from gross loss, hit count
+and stored periodic history. Binding codes follow the Binding enum. They
+describe the observation, never a fallback attribution. A rate without
+a classified state is counted only if the full uncapped signed sum agrees.
+Application frame, list identity, rate and expiry must agree before source
+credit. Without an engine link to the death transition, fatal_sequence stays
+unavailable even if the last debit reduced life to zero.

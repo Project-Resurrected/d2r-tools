@@ -45,18 +45,21 @@ struct Defense {
 };
 // Raw signed rates at the exact player regeneration calculation. Never
 // persist engine list pointers or equate a list creator with its last writer.
+enum class Binding : uint8_t { Missing, Matched, SameFrame, Nested, LostSnapshot, Untracked, Wound };
 struct TickLoss {
 	uint32_t state = 0;
 	int32_t raw = 0;
 	Field<Unit> source;
 	uint32_t start = 0, expiry = 0;
+	Binding binding = Binding::Missing;
+	int32_t offered = 0;
 };
 struct Tick {
 	uint32_t frame = 0;
 	int32_t rate = 0, gain = 0;
-	std::array<TickLoss, 8> losses {};
+	std::array<TickLoss, 9> losses {}; // eight known lists plus a signed-rate remainder
 	uint8_t count = 0;
-	bool measured = false;
+	bool measured = false, clipped = false;
 };
 struct Event {
 	Tick tick;

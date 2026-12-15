@@ -96,6 +96,9 @@ void TestReplacement() {
 	BindRate(rates.applied, second, second, 2, {{1, 46, 5}, Evidence::Confirmed});
 	CHECK(Components(second, -840).losses[0].source.value.id == 47);
 	second.lists[0].expiry++;
+	second.unclassified = 97;
+	const auto partial = Components(second, -937);
+	CHECK(partial.count == 2 && partial.losses[1].raw == 97 && !partial.losses[1].source.Confirmed());
 	CHECK(!Components(second, -840).losses[0].source.Confirmed());
 	rates = {};
 }
@@ -169,20 +172,21 @@ int main() {
 	RecapLifeWrite(&victim, 6, 450, 0, nullptr, &attacker, block.data(), total);
 	events = Drain();
 	CHECK(!events[1].debitWitness && !events[1].attacker.Confirmed() && writes == 4);
+	CHECK(!events[1].damage.post.Confirmed() && !events[1].damage.overkill.Confirmed());
 	block.fill(0);
 	Reset(); attacker.type = 1; attacker.id = 9; int32_t attempted = 100; std::memcpy(block.data() + 0x134, &attempted, 4);
 	CHECK(HitHook(nullptr, &attacker, &victim, 23, block.data()) == 79);
 	events = Drain(); CHECK(writes == 2 && modes == 1 && hits == 1 && effects == 1);
 	unsigned deathCount = 0; uint64_t seq = 0;
 	for (const auto& e : events) { CHECK(e.sequence > seq); seq = e.sequence; if (e.kind == Kind::Death) ++deathCount; }
-	CHECK(deathCount == 1 && events.back().kind == Kind::Death && events.back().mana.after.value == 100);
-	CHECK(events[1].life.lost.value == 300 && events[1].damage.post.value == 100 && events[1].damage.overkill.value == 0);
+	CHECK(deathCount == 1 && !events.back().fatalSequence.Confirmed() && events.back().kind == Kind::Death && events.back().mana.after.value == 100);
+	CHECK(events[1].life.lost.value == 300 && !events[1].damage.post.Confirmed() && !events[1].damage.overkill.Confirmed());
 	CHECK(events[1].attacker.value.id == 9 && events[1].damage.postByElement[4].evidence == Evidence::Unavailable);
 	CHECK(events[events.size() - 2].damage.post.evidence == Evidence::Unavailable);
 	CHECK(ModeHook(nullptr, &victim, nullptr, 17, 1, 9, 123, 456) == 73); CHECK(Drain().empty());
 	Reset(); attempted = 500; std::memcpy(block.data() + 0x134, &attempted, 4);
 	CHECK(HitHook(nullptr, &attacker, &victim, 23, block.data()) == 79);
-	events = Drain(); CHECK(events[1].damage.overkill.value == 200 && events[1].life.lost.value == 300);
+	events = Drain(); CHECK(!events[1].damage.overkill.Confirmed() && events[1].life.lost.value == 300);
 	Reset(); std::array<uint8_t, 0x108> game {}; game[0x106] = 3;
 	hasState = [](void*, int32_t state) noexcept -> int32_t { return state < 20; }; StateCount(3, 32);
 	victim.stats[12] = 99;

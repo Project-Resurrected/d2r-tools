@@ -19,8 +19,8 @@ The plugin registers no keyboard bindings. Old saved bindings are left alone.
 ## Reading the report
 
 The subtitle and attacker ring show gross HP lost to recorded hits and verified periodic damage. Healing
-between hits does not reduce this figure. Hits Taken counts each damaging hit
-once. Mana changes, blocked attacks and regeneration ticks add no hits.
+between hits does not reduce this figure. Hits Taken counts each observed hit that removes HP once. Confirmed hits
+is a subtotal when recording or hit evidence is incomplete. Mana changes, blocked attacks and regeneration ticks add no hits.
 Attackers with the same localized name keep separate totals.
 
 **Damage Taken** lists the impact of each type **before overkill**. A 120-point
@@ -49,6 +49,13 @@ can be indeterminate. Unverified net drops appear separately in type details
 and do not enter gross totals. A full life orb or an unchanged orb alone
 cannot establish the damage or healing that took place.
 
+The subtitle reports the measured subtotal. Partial window means the cutoff
+or endpoint was uncertain. Partial damage indicates unresolved HP changes,
+including a net gain that could hide loss. The separate net HP change covers
+only those unresolved transitions. Never add it to gross damage as a hit.
+HP unassigned is already included in the measured amount. On a joined client
+the report can show a net HP drop without any verified hits or attackers.
+
 **Debuffs** shows supported harmful states confirmed at the transition to
 death. It does not infer an effect from a damage type or an earlier hit.
 State coverage depends on the active tables and reader. A blank list does
@@ -57,7 +64,7 @@ not establish that the character was immune. Duration uses one decimal place.
 Hit counts cover recorded events only. The export flags a short recording, a
 cutoff between observations, a feed gap or an unknown death endpoint. The configured interval can extend
 before the first observation. Even an uninterrupted window only covers observed
-writers. Tested in offline single-player. A host needs the same authoritative
+writers. Tested in offline single-player and a local TCP/IP game. A host needs the same authoritative
 local writes. Remote guests with only replicated snapshots have no proven hit
 counts or damage splits. No killing blow is inferred from timing.
 
@@ -69,8 +76,9 @@ Back up any custom death layout before integrating. With the game closed:
 1. Put `death-recap.dll` in the mod's `d2rloader/plugins/` folder after gameplay plugins.
    Keep only one copy. In a filename-ordered setup use `zz-death-recap.dll`.
 2. Merge the package's `mod/data/` folder into the mod's MPQ data tree. The layout
-   must resolve at `data/global/ui/layouts/youdiedmodalhd.json`. For a packed mod,
-   include it in the mod build. Never edit the base game archives.
+   must resolve at `data/global/ui/layouts/youdiedmodalhd.json`. Use a loose mod data tree.
+   The panel stays off if it cannot verify the matching layout, including
+   packed archives. Never edit the base game archives.
 3. Restore the previous layout when removing this build.
 
 The layout keeps D2R's death dialog, text, localized Continue button and resurrection
@@ -79,7 +87,7 @@ The loader restricts plugin resources to their own namespace, so the DLL alone c
 replace the stock death layout. The frame uses installed game artwork. The ring is drawn from generated sprite segments.
 
 Use an isolated offline installation. Do not use Battle.net. Coverage varies with other
-plugins and available native hooks. TCP/IP and legacy graphics remain unverified.
+plugins and available native hooks. Legacy graphics remain unverified.
 
 ## Configuration
 
