@@ -25,8 +25,8 @@ const D2RL::ThreadService* threads;
 const D2RL::OverlayService* overlay;
 D2RL::Overlay::CallbackHandle clockHandle = 0;
 recap::Settings settings;
-recap::History history;
-recap::History previewHistory;
+recap::Reports history;
+recap::Reports previewHistory;
 bool previewActive = false;
 recap::Rolling<4096> rolling;
 uint64_t lifeToken = UINT32_MAX, consumerToken = 0, clientSequence = 0;
@@ -41,43 +41,69 @@ std::atomic<int> storageResult {0};
 bool panelReady = false;
 
 recap::Controller controller;
-std::filesystem::path historyPath;
-std::thread writer;
-std::mutex storageMutex;
-std::condition_variable storageWake;
-bool writerStop = false;
-std::optional<recap::History> pendingHistory;
-std::optional<recap::Report> pendingExport;
+// The loader can exit the process without calling Unload. A static
+// std::thread would terminate in CRT teardown, when joining is also unsafe.
+// Only the explicit unload path owns destruction. Process termination reclaims
+// the worker and its entire queue without running a destructor under loader lock.
+struct Storage {
+	std::filesystem::path path;
+	bool writable;
+	std::mutex mutex;
+	std::condition_variable wake;
+	bool stop = false;
+	std::optional<recap::Reports> pending;
+	std::shared_ptr<const recap::Report> pendingExport;
+	std::thread thread;
 
-void SaveWorker() noexcept {
-	for (;;) {
-		std::optional<recap::History> save;
-		std::optional<recap::Report> exportReport;
+	Storage(std::filesystem::path file, bool canWrite)
+		: path(std::move(file)), writable(canWrite), thread(&Storage::Run, this) {}
+	~Storage() {
 		{
-			std::unique_lock lock(storageMutex);
-			storageWake.wait(lock, [] { return writerStop || pendingHistory || pendingExport; });
-			save = std::move(pendingHistory); pendingHistory.reset();
-			exportReport = std::move(pendingExport); pendingExport.reset();
-			if (!save && !exportReport && writerStop) return;
+			std::lock_guard lock(mutex);
+			stop = true;
 		}
-		try {
-			bool ok = true;
-			if (save) {
-				auto bytes = recap::Encode(*save);
-				while (bytes.size() > 32 * 1024 * 1024 && !save->empty()) { save->erase(save->begin()); bytes = recap::Encode(*save); }
-				ok = recap::WriteAtomic(historyPath, bytes);
-			}
-			if (exportReport) ok = recap::WriteAtomic(historyPath.parent_path() / "latest-export.json", recap::Json(*exportReport)) && ok;
-			storageResult = ok ? 1 : -1;
-		} catch (...) { storageResult = -1; }
+		wake.notify_one();
+		thread.join();
 	}
-}
+
+	void Run() noexcept {
+		for (;;) {
+			std::optional<recap::Reports> save;
+			std::shared_ptr<const recap::Report> exportReport;
+			{
+				std::unique_lock lock(mutex);
+				wake.wait(lock, [&] { return stop || pending || pendingExport; });
+				save.swap(pending);
+				exportReport.swap(pendingExport);
+				if (!save && !exportReport && stop) return;
+			}
+			try {
+				bool ok = true;
+				if (save) {
+					recap::History snapshot;
+					snapshot.reserve(save->size());
+					for (const auto& report : *save) snapshot.push_back(*report);
+					auto bytes = recap::Encode(snapshot);
+					while (bytes.size() > 32 * 1024 * 1024 && !snapshot.empty()) {
+						snapshot.erase(snapshot.begin());
+						bytes = recap::Encode(snapshot);
+					}
+					ok = recap::WriteAtomic(path, bytes);
+				}
+				if (exportReport) ok = recap::WriteAtomic(path.parent_path() / "latest-export.json", recap::Json(*exportReport)) && ok;
+				storageResult = ok ? 1 : -1;
+			} catch (...) { storageResult = -1; }
+		}
+	}
+};
+Storage* storage = nullptr;
 void ScheduleSave(bool exportOnly = false) {
-	if (!writer.joinable()) return;
-	std::lock_guard lock(storageMutex);
-	if (exportOnly) { if (!history.empty()) pendingExport = history[selected]; }
-	else pendingHistory = history;
-	storageWake.notify_one();
+	if (!storage) return;
+	std::lock_guard lock(storage->mutex);
+	if (exportOnly) {
+		if (!history.empty()) storage->pendingExport = history[selected];
+	} else if (storage->writable) storage->pending = history;
+	storage->wake.notify_one();
 }
 void Accept(recap::Report report, bool sampled) {
 	if (reportedToken == report.session) return;
@@ -85,8 +111,8 @@ void Accept(recap::Report report, bool sampled) {
 	recap::CopyNames(report);
 	report.capturePartial = true; report.replicated = sampled;
 	report.feedDropped = sampled ? 0 : recap::native::Dropped();
-	history.push_back(std::move(report));
-	reportedToken = history.back().session;
+	history.push_back(std::make_shared<const recap::Report>(std::move(report)));
+	reportedToken = history.back()->session;
 	if (history.size() > settings.retention) history.erase(history.begin());
 	selected = history.size() - 1; page = 0;
 	ScheduleSave();
@@ -148,7 +174,7 @@ void UiTask(const D2RL::PluginContext* ctx, void*) noexcept {
 			command = 0;
 		}
 		if (command == 10 || command == 14) {
-			previewHistory = {recap::PreviewReport(command == 14)};
+			previewHistory = {std::make_shared<const recap::Report>(recap::PreviewReport(command == 14))};
 			previewActive = true;
 			selected = page = 0;
 			recap::panel::Show();
@@ -263,8 +289,8 @@ void Cleanup() noexcept {
 	stopping = true; recap::native::Stop();
 	recap::panel::Stop();
 	if (overlay && clockHandle) (void)overlay->unregisterFrameCallback(context, clockHandle);
-	{ std::lock_guard lock(storageMutex); writerStop = true; storageWake.notify_one(); }
-	if (writer.joinable()) writer.join();
+	delete storage;
+	storage = nullptr;
 	crash_guard::Remove();
 }
 }
@@ -278,9 +304,13 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* ctx) noex
 		if (!settings.enabled) { plog::Info("disabled by configuration"); return true; }
 		wchar_t local[32768] {}; const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", local, static_cast<DWORD>(std::size(local)));
 		if (n && n < std::size(local)) {
-			historyPath = std::filesystem::path(local) / "D2RLoader" / "death-recap" / "history.v1";
-			history = recap::LoadHistory(historyPath, settings.retention); selected = history.empty() ? 0 : history.size() - 1;
-			writer = std::thread(SaveWorker);
+			const auto historyPath = std::filesystem::path(local) / "D2RLoader" / "death-recap" / "history.v1";
+			bool writable = false;
+			for (auto& report : recap::LoadHistory(historyPath, settings.retention, writable))
+				history.push_back(std::make_shared<const recap::Report>(std::move(report)));
+			selected = history.empty() ? 0 : history.size() - 1;
+			if (!writable) plog::Warn("history unreadable or unsupported; preserving file, new history in memory only");
+			storage = new Storage(historyPath, writable);
 		} else plog::Warn("local application-data directory unavailable; history is in memory only");
 		if (!Register()) { Cleanup(); return false; }
 		panelReady = recap::panel::Install(ctx);

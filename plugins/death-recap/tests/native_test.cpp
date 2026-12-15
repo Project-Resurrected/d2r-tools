@@ -138,6 +138,13 @@ int main() {
 	CHECK(events.size() == 2 && events.back().kind == Kind::Effects);
 	CHECK(events.back().damage.postByElement[3].value == cold && !events.back().life.lost.Confirmed());
 	CHECK(events.back().attacker.Confirmed() && !events.back().fatalSequence.Confirmed());
+	auto* page = static_cast<uint8_t*>(VirtualAlloc(nullptr, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+	CHECK(page && SealRelays(page));
+	MEMORY_BASIC_INFORMATION region{};
+	CHECK(VirtualQuery(page, &region, sizeof(region)) && region.Protect == PAGE_EXECUTE_READ);
+	for (size_t i = 0; i < destinations.size(); ++i)
+		CHECK(std::memcmp(page + i * 16 + 6, &destinations[i], sizeof(void*)) == 0);
+	CHECK(VirtualFree(page, 0, MEM_RELEASE));
 	MutationTests();
 	std::cout << "native adapter originals, nested mutations, fractional flush, death ordering and identity tests passed\n";
 }

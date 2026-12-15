@@ -36,7 +36,10 @@ uint64_t reportSession = 0, reportDeath = 0;
 size_t reportCount = 0;
 std::atomic<int> pending{0}, wheel{0};
 std::atomic<bool> shown{false};
-HWND window = nullptr;
+std::atomic<HWND> window{nullptr};
+std::atomic<bool> removing{false};
+HMODULE windowModule = nullptr;
+UINT removeMessage = 0;
 bool atDeath = false, summaryVisible = false, padConnected = false;
 std::atomic<bool> toggleSummary{false};
 std::atomic<uint64_t> buttonBounds{0};
@@ -142,8 +145,8 @@ void SummaryLayout() {
 	Label("CardUnits", {1550, 391, 350, 52}, 28, White, "left", false);
 	Art("CardStateBody", 1273, 546, "PANEL/Chronicle/Slot_List_XL", .57);
 	for (int i = 0; i < 4; ++i)
-		Label("CardState" + std::to_string(i), {1300, 548 + i * 52, 600, 52}, 31, White, "left", false);
-	Label("CardHint", {1300, 759, 597, 53}, 30, Gold, "left", false);
+		Label("CardState" + std::to_string(i), {1300, 546 + i * 40, 600, 40}, 28, White, "left", false);
+	Label("CardHint", {1300, 709, 597, 41}, 28, Gold, "left", false);
 	Box("CardTip", {1880, 218, 650, 510}, false, .98);
 	for (int i = 0; i < 8; ++i)
 		Label("CardTip" + std::to_string(i), {1910, 242 + i * 57, 590, 54}, 32, i == 0 ? Gold : White, "left", false);
@@ -792,6 +795,12 @@ bool Apply() {
 	return true;
 }
 LRESULT CALLBACK WheelProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+	if ((msg == removeMessage && removing.load()) || msg == WM_NCDESTROY) {
+		const bool removed = RemoveWindowSubclass(hwnd, WheelProc, WheelSubclass) != FALSE;
+		if (removed || msg == WM_NCDESTROY) window = nullptr;
+		if (msg == removeMessage) return removed;
+	}
+	if (removing.load()) return DefSubclassProc(hwnd, msg, wp, lp);
 	// The native death modal takes priority over panel click messages. Use
 	// only the rendered button bounds, and leave the stock input untouched.
 	if (msg == WM_LBUTTONUP || msg == WM_MOUSEMOVE) {
@@ -810,6 +819,12 @@ LRESULT CALLBACK WheelProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, 
 			}
 		}
 	}
+	// The SDK flag applies even when only the badge is open. Leave Escape
+	// to the stock Continue prompt and dismiss only the living player's panel.
+	if (shown.load() && msg == WM_KEYDOWN && wp == VK_ESCAPE) {
+		pending = 4;
+		return 0;
+	}
 	if (shown.load() && msg == WM_MOUSEWHEEL) {
 		wheel.fetch_add(-GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA);
 		return 0;
@@ -827,10 +842,16 @@ BOOL CALLBACK FindWindow(HWND hwnd, LPARAM result) {
 	return TRUE;
 }
 void WatchWheel() {
-	if (window) return;
+	if (window.load() || removing.load()) return;
 	HWND hwnd = nullptr;
 	EnumWindows(FindWindow, reinterpret_cast<LPARAM>(&hwnd));
-	if (!hwnd) return;
+	if (!hwnd || GetWindowThreadProcessId(hwnd, nullptr) != GetCurrentThreadId()) return;
+	removeMessage = RegisterWindowMessageW(L"D2RL.DeathRecap.RemoveSubclass");
+	if (!removeMessage) return;
+	// Hold the module while the OS can call the subclass, including when
+	// another thread requests cleanup and the UI thread is unresponsive.
+	if (!windowModule && !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+			reinterpret_cast<LPCWSTR>(&WheelProc), &windowModule)) return;
 	if (SetWindowSubclass(hwnd, WheelProc, WheelSubclass, 0)) window = hwnd;
 }
 D2RL::SharedEvents::UiMessageAction Message(const D2RL::PluginContext *, const D2RL::SharedEvents::UiMessageEvent *e, void *) noexcept {
@@ -877,7 +898,7 @@ bool Install(const D2RL::PluginContext *ctx) noexcept {
 		D2RL::Panels::PanelRegistration registration{};
 		registration.structSize = sizeof(registration);
 		registration.localId = "Recap";
-		registration.flags = D2RL::Panels::PanelFlags::CloseOnEscape;
+		registration.flags = D2RL::Panels::PanelFlags::None;
 		if (panels->registerPanel(ctx, &registration, &handle) != D2RL::Panels::Result::Success) return false;
 		D2RL::SharedEvents::UiMessageListener listener{};
 		listener.structSize = sizeof(listener);
@@ -973,10 +994,28 @@ void Input(uint32_t command) noexcept {
 size_t Pages() noexcept { return detailPages[size_t(nav.focus)]; }
 void Stop() noexcept {
 	shown = false;
-	if (window) RemoveWindowSubclass(window, WheelProc, WheelSubclass);
-	window = nullptr;
+	removing = true;
+	buttonBounds = 0;
+	const HWND hwnd = window.load();
+	if (hwnd) {
+		const auto owner = GetWindowThreadProcessId(hwnd, nullptr);
+		if (owner == GetCurrentThreadId()) {
+			if (RemoveWindowSubclass(hwnd, WheelProc, WheelSubclass)) window = nullptr;
+		} else if (owner) {
+			DWORD_PTR result = 0;
+			SendMessageTimeoutW(hwnd, removeMessage, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, 1000, &result);
+		} else window = nullptr;
+	}
+	if (window.load()) {
+		plog::Warn("window subclass removal unconfirmed; disabled, retaining module reference");
+		return;
+	}
+	if (windowModule) {
+		FreeLibrary(windowModule);
+		windowModule = nullptr;
+	}
 }
-void Update(const History &history, size_t selected, size_t &page, bool preview) noexcept {
+void Update(const Reports &history, size_t selected, size_t &page, bool preview) noexcept {
 	static size_t oldPage = 0;
 	const bool open = Open();
 	shown = open && !atDeath;
@@ -1003,7 +1042,7 @@ void Update(const History &history, size_t selected, size_t &page, bool preview)
 		reportCount = history.size();
 		dirty = true;
 	}
-	const auto *report = history.empty() ? nullptr : &history[std::min(selected, history.size() - 1)];
+	const auto *report = history.empty() ? nullptr : history[std::min(selected, history.size() - 1)].get();
 	if (report && (reportSession != report->session || reportDeath != report->deathMs)) {
 		nav.Reset();
 		dirty = true;

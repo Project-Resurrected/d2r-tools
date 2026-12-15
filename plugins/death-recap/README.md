@@ -20,7 +20,7 @@ Direct debit is the amount requested before life is clamped. It can differ from 
 
 ## Requirements
 
-Target: D2R 3.3 (93847) and 3.4 (95032) under D2RLoader 1.3.1, engine image `0x6ab3782c`; offline and supported modded TCP/IP only. A smoke check passed on 3.4 at 1920x1080 with nine peer plugins; broader compatibility remains unverified. Each capture part uses independent signatures, byte guards and SDK mutation ownership; a mismatch leaves that part off. There is no version gate. No Battle.net support.
+Target: D2R 3.3 (93847) and 3.4 (95032) with the D2RLoader SDK, engine image `0x6ab3782c`; offline and supported modded TCP/IP only. Live checks used D2RLoader 1.4.0-beta on 3.4 at 1920x1080 with PD2R companions; broader compatibility remains unverified. Each capture part uses independent signatures, byte guards and SDK mutation ownership; a mismatch leaves that part off. There is no version gate. No Battle.net support.
 
 Joined clients have no authoritative game thread. They can produce clearly labeled **replicated snapshot** reports from a local living-to-dead transition; they cannot see individual authoritative hits. If the host lacks the native mode entry, it can retain measured debits and use the observed client death transition as the report boundary. When capture itself faults the fallback is snapshots only. Neither path claims full coverage.
 
@@ -47,7 +47,7 @@ powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Plugin death-recap -Te
 | W / S | Select previous / next section |
 | Enter | Expand / collapse selected section |
 | Page Up / Page Down | Previous / next detail page |
-| Escape | Dismiss |
+| Escape | Dismiss the living panel. While dead, D2R handles Continue. |
 | Controller D-pad up / down | Select previous / next section |
 | Controller A | Expand / collapse selected section |
 | Controller D-pad left / right | Scroll up / down |

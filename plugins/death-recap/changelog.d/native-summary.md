@@ -1,1 +1,1 @@
-Inspect measured damage types and attackers from the death screen with a mouse or controller.
+Inspect measured losses by attacker and damage type from the death screen with mouse or controller.

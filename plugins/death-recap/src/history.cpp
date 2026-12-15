@@ -172,14 +172,19 @@ bool WriteAtomic(const std::filesystem::path& path, const std::string& bytes) {
 	std::filesystem::rename(temporary, path, ec); return !ec;
 #endif
 }
-History LoadHistory(const std::filesystem::path& path, size_t retention) {
+History LoadHistory(const std::filesystem::path& path, size_t retention, bool& writable) {
 	std::error_code ec;
+	// A missing file is safe to create. Preserve any existing unreadable,
+	// unsupported or corrupt file, including on an explicit history clear.
+	writable = false;
 	const auto size = std::filesystem::file_size(path, ec);
+	if (ec == std::errc::no_such_file_or_directory) writable = true;
 	if (ec || size > 32 * 1024 * 1024) return {};
 	std::ifstream in(path, std::ios::binary);
 	std::string bytes(static_cast<size_t>(size), '\0');
 	if (!in.read(bytes.data(), static_cast<std::streamsize>(size))) return {};
 	History history; if (!Decode(bytes, history)) return {};
+	writable = true;
 	retention = std::clamp<size_t>(retention, 1, 100);
 	if (history.size() > retention) history.erase(history.begin(), history.end() - static_cast<ptrdiff_t>(retention));
 	return history;

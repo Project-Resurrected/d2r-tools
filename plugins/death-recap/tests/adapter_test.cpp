@@ -93,9 +93,14 @@ int main() {
 	CHECK(json.find("Source \\\"name\\\"\\u000a") != json.npos);
 	const auto folder = std::filesystem::temp_directory_path() / ("death-recap-unit-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
 	const auto path = folder / "history.v1";
-	CHECK(WriteAtomic(path, bytes)); CHECK(LoadHistory(path, 20).size() == 1);
-	CHECK(WriteAtomic(path, Encode({}))); CHECK(LoadHistory(path, 20).empty());
-	CHECK(WriteAtomic(path, "corrupt")); CHECK(LoadHistory(path, 20).empty());
+	bool writable = false;
+	CHECK(LoadHistory(path, 20, writable).empty() && writable);
+	CHECK(WriteAtomic(path, bytes)); CHECK(LoadHistory(path, 20, writable).size() == 1 && writable);
+	CHECK(WriteAtomic(path, Encode({}))); CHECK(LoadHistory(path, 20, writable).empty() && writable);
+	CHECK(WriteAtomic(path, "corrupt")); CHECK(LoadHistory(path, 20, writable).empty() && !writable);
+	CHECK(WriteAtomic(path, "D2RRECAP999\n0\n"));
+	CHECK(LoadHistory(path, 20, writable).empty() && !writable);
+	CHECK(LoadHistory(folder, 20, writable).empty() && !writable);
 	std::filesystem::remove(path); std::filesystem::remove(folder);
 	std::cout << "adapter, SPSC, settings, persistence tests passed\n";
 }

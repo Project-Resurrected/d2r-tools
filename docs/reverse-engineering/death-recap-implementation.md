@@ -155,3 +155,18 @@ When an entry hook is unavailable, the plugin uses independent caller signatures
 A host with no mode entry drains measured events before sampling the client death boundary. This transition has no fatal sequence, and cannot supply missing combat stages. Independent snapshots remain the joined-client fallback. The controller path uses imported XInput state, with edge detection and no interception of the game revive action.
 
 When a companion has redirected the missile call, the original-target guard rejects it. Without an enclosing hit, a local DamageEffects observation is exported as kind 9 with its own source and endpoint sample. It contributes only to stage subtotals. It cannot establish a hit, a resource loss, mitigation, or a fatal sequence. The older numeric kinds retain their values.
+
+## Companion order and relay lifetime
+
+Shared entry hooks are exclusive. In the tested PD2R order, earlier mutations
+can disable hit and mode entries. Independently guarded melee, area and fatal
+mode callers can still report observations. A redirected missile target or
+unavailable heal entry stays disabled. Damage effects are separate evidence.
+Never assign unresolved life loss to a nearby effect. Reversing plugin order
+can prevent a companion from acquiring its own entry. Check each startup log.
+
+Emit all relays into writable, non-executable memory, then finalize the page
+as execute-read and flush the instruction cache before publishing any patch.
+Retain published relays through loader rollback. Window subclass removal runs
+on its owner thread. If removal cannot be confirmed, disable handling and
+retain a module reference so the forwarding callback remains mapped.

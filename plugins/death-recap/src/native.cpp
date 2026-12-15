@@ -249,7 +249,23 @@ bool Hook(const Signature& s, void* replacement, void** original) noexcept {
 	plog::Info("%s %s", s.name, ok ? "on" : "off: mutation refused"); return ok;
 }
 uint8_t* relays = nullptr;
-size_t relayCount = 0;
+const std::array<void*, 6> destinations{
+	reinterpret_cast<void*>(Write<&lifeWrite, true, 6>), reinterpret_cast<void*>(Write<&manaWrite, true, 8>),
+	reinterpret_cast<void*>(Write<&regenLifeWrite, false, 6>), reinterpret_cast<void*>(Write<&regenManaWrite, false, 8>),
+	reinterpret_cast<void*>(ModeHook), reinterpret_cast<void*>(HitHook)
+};
+// Prepare the entire page before publishing any call. No writable executable
+// interval and no need to reopen a live relay to add another caller.
+bool SealRelays(uint8_t* page) noexcept {
+	for (size_t i = 0; i < destinations.size(); ++i) {
+		auto* relay = page + i * 16;
+		relay[0] = 0xff; relay[1] = 0x25;
+		std::memset(relay + 2, 0, 4);
+		std::memcpy(relay + 6, &destinations[i], sizeof(void*));
+	}
+	DWORD old = 0;
+	return VirtualProtect(page, 4096, PAGE_EXECUTE_READ, &old) && FlushInstructionCache(GetCurrentProcess(), page, 4096);
+}
 template<class Fn> bool Call(const Signature& s, void* replacement, Fn& original, const uint8_t* expectedTarget) noexcept {
 	const auto* start = Find(context->exeBase, s.bytes);
 	const auto* call = start ? start + s.callOffset : nullptr;
@@ -258,9 +274,9 @@ template<class Fn> bool Call(const Signature& s, void* replacement, Fn& original
 		plog::Warn("%s off: %s", s.name, !start ? "missing or ambiguous caller" : target != expectedTarget ? "different call target" : "target or relay guard failed");
 		return false;
 	}
-	auto* relay = relays + relayCount++ * 16;
-	relay[0] = 0xff; relay[1] = 0x25; std::memset(relay + 2, 0, 4); std::memcpy(relay + 6, &replacement, 8);
-	FlushInstructionCache(GetCurrentProcess(), relay, 16);
+	const auto destination = std::find(destinations.begin(), destinations.end(), replacement);
+	if (destination == destinations.end()) return false;
+	const auto* relay = relays + (destination - destinations.begin()) * 16;
 	const int64_t distance = reinterpret_cast<intptr_t>(relay) - reinterpret_cast<intptr_t>(call + 5);
 	if (distance < INT32_MIN || distance > INT32_MAX) return false;
 	uint8_t bytes[5] {0xe8}; const int32_t rel = static_cast<int32_t>(distance); std::memcpy(bytes + 1, &rel, 4);
@@ -300,7 +316,12 @@ bool Install(const D2RL::PluginContext* ctx) noexcept {
 	// One page of call relays lives until process exit: SDK restores mutations
 	// after Unload returns, so freeing executable relays inside Unload is unsafe.
 	for (uintptr_t delta = 0x10000; delta < 0x70000000 && !relays; delta += 0x10000)
-		relays = static_cast<uint8_t*>(VirtualAlloc(reinterpret_cast<void*>((ctx->exeBase + delta) & ~uintptr_t(0xffff)), 4096, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
+		relays = static_cast<uint8_t*>(VirtualAlloc(reinterpret_cast<void*>((ctx->exeBase + delta) & ~uintptr_t(0xffff)), 4096, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+	if (relays && !SealRelays(relays)) {
+		VirtualFree(relays, 0, MEM_RELEASE);
+		relays = nullptr;
+		plog::Warn("call observations off: relay protection failed");
+	}
 	const auto* setTarget = Find(ctx->exeBase, SetterSig);
 	const auto* addTarget = Find(ctx->exeBase, AdderSig);
 	if (Call(LifeDebit, reinterpret_cast<void*>(Write<&lifeWrite, true, 6>), lifeWrite, setTarget)) parts |= 1;
