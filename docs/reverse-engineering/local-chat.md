@@ -22,7 +22,9 @@ success. The cause was not looked into.
 first five are unchanged there. The signature starts at 14 because a loader hook can be that long.
 
 **Do not sign ChatStore by its own code.** It is a compiler-made static getter, and its pattern
-(`48 83 EC 28 65 48 8B 04 25 58 00 00 00 8B 0D ...`) matches 40 functions. Find it through the call site.
+matches 40 functions even at 42 bytes:
+`48 83 EC 28 65 48 8B 04 25 58 00 00 00 8B 0D ?? ?? ?? ?? BA 6C 12 00 00 48 8B 0C C8 8B 04 0A 39 05 ?? ?? ?? ?? 7F 0C 48 8D 05`.
+Find it through the call site.
 
 There is no direct `call` to ChatPush left in the dump's `.text`: under this loader the game's own chat goes through
 D2RCore, which calls it by pointer.
