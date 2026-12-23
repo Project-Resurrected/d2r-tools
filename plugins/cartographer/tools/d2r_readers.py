@@ -1,6 +1,6 @@
 """Readers the catalogue tool needs: D2R's tab-separated tables, DT1 subtile flags and DS1 tile layers.
 
-Adapted from the DS1/DT1 readers in synpoox/pd2-resurrected `tools/presets` (own code, copied here so the plugin has
+Adapted from the DS1/DT1 readers in Project-Resurrected/pd2-resurrected `tools/presets` (own code, copied here so the plugin has
 no cross-repo dependency). Only what the catalogue uses: the header of a DS1, the DT1 paths it lists, the 25 walk
 flags of every DT1 tile, and the DS1's tiles with those flags OR'd per tile.
 """

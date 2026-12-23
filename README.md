@@ -50,7 +50,7 @@ Open an issue on [GitHub Issues](../../issues). Please include:
 Windows x64, Visual Studio 2022 (C++ workload), CMake 3.29+.
 
 ```powershell
-git clone --recurse-submodules https://github.com/synpoox/d2r-tools
+git clone --recurse-submodules https://github.com/Project-Resurrected/d2r-tools
 cd d2r-tools
 powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Plugin better-auras   # omit -Plugin for all; add -Test for tests
 ```

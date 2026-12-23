@@ -4,8 +4,8 @@
 
 Revised 2026-11-11. This version follows the owner's decisions and two research spikes:
 
-- DRLG steering: [#929](https://github.com/synpoox/pd2-resurrected/pull/929), `docs/research/drlg-steering.md` on pd2-resurrected branch [`docs/drlg-steering-spike`](https://github.com/synpoox/pd2-resurrected/tree/docs/drlg-steering-spike)
-- Level regeneration: [#930](https://github.com/synpoox/pd2-resurrected/pull/930), `docs/research/level-regeneration.md` on pd2-resurrected branch [`claude/level-regen-spike-117061`](https://github.com/synpoox/pd2-resurrected/tree/claude/level-regen-spike-117061)
+- DRLG steering: [#929](https://github.com/Project-Resurrected/pd2-resurrected/pull/929), `docs/research/drlg-steering.md` on pd2-resurrected branch [`docs/drlg-steering-spike`](https://github.com/Project-Resurrected/pd2-resurrected/tree/docs/drlg-steering-spike)
+- Level regeneration: [#930](https://github.com/Project-Resurrected/pd2-resurrected/pull/930), `docs/research/level-regeneration.md` on pd2-resurrected branch [`claude/level-regen-spike-117061`](https://github.com/Project-Resurrected/pd2-resurrected/tree/claude/level-regen-spike-117061)
 
 The outdoor builder has its own plan: [cartographer-outdoor-builder.md](cartographer-outdoor-builder.md).
 
@@ -22,7 +22,7 @@ Cartographer is a fully **standalone D2RLoader plugin** that any D2R mod can dro
 ### Out of scope
 
 - **Moving PD2-Resurrected onto Cartographer.** core-maps keeps its own map code. Cartographer has no content interface for other plugins and carries no PD2-specific content.
-- **Erasing or rebuilding a map within a game** (owner, 2026-11-11). This works ([pd2-resurrected#930](https://github.com/synpoox/pd2-resurrected/pull/930)), but it risks a stale automap.
+- **Erasing or rebuilding a map within a game** (owner, 2026-11-11). This works ([pd2-resurrected#930](https://github.com/Project-Resurrected/pd2-resurrected/pull/930)), but it risks a stale automap.
 - **Loading Cartographer and core-maps together.** They never load at the same time: both hook item spell 16 and the same spawn functions.
 
 ## 1. What the research settled
@@ -30,14 +30,14 @@ Cartographer is a fully **standalone D2RLoader plugin** that any D2R mod can dro
 - **No SDK service, no table-only route.** The PluginSDK has no level, DRLG, portal or room service, and its data tables are read-only. Tables alone cannot shape a layout.
   - Level work therefore uses native hooks. Each hook says in its code why no SDK service fits.
   - Byte patches go through MutationService.
-- **Indoor (maze) maps can be steered, confirmed in game ([pd2-resurrected#929](https://github.com/synpoox/pd2-resurrected/pull/929)).**
+- **Indoor (maze) maps can be steered, confirmed in game ([pd2-resurrected#929](https://github.com/Project-Resurrected/pd2-resurrected/pull/929)).**
   - Cartographer replaces the room walk `0x3e96d0` for the map level. D2R's own room placer and piece picker then follow the layout graph.
   - The entrance and exit placer `0x3eb850` is steered too.
   - Cave, Crypt and Act 4 Lava steer as-is.
   - With a no-op ring grower `0x3e9820`, these also steer: Barracks, Jail, Lair, Durance, Dungeon, Act 3 Sewer, Act 2 Sewer, Ice, Harem, Basement, Spider and Temple.
   - Not yet steerable: Arcane, Catacombs, the tombs and Baal.
-- **D2R's own outdoor builders cannot build a map level ([pd2-resurrected#929](https://github.com/synpoox/pd2-resurrected/pull/929) §3).** Outdoor maps need Cartographer's own outdoor builder (separate plan), with the Act 3 jungle first.
-- **D2R rebuilds an empty level on the next visit ([pd2-resurrected#930](https://github.com/synpoox/pd2-resurrected/pull/930)).** The builder must therefore produce the same rooms in the same order every time within a game. The solved layout is cached per act seed and map level.
+- **D2R's own outdoor builders cannot build a map level ([pd2-resurrected#929](https://github.com/Project-Resurrected/pd2-resurrected/pull/929) §3).** Outdoor maps need Cartographer's own outdoor builder (separate plan), with the Act 3 jungle first.
+- **D2R rebuilds an empty level on the next visit ([pd2-resurrected#930](https://github.com/Project-Resurrected/pd2-resurrected/pull/930)).** The builder must therefore produce the same rooms in the same order every time within a game. The solved layout is cached per act seed and map level.
 
 ## 2. Opening a map
 
@@ -178,7 +178,7 @@ A tileset that isn't ready is refused at load, with a message that says so.
 
 | Group | Tilesets | What it takes |
 |---|---|---|
-| Maze, ready | Cave, Crypt, Act 4 Lava (`Lava` in the README) | Nothing more ([pd2-resurrected#929](https://github.com/synpoox/pd2-resurrected/pull/929)) |
+| Maze, ready | Cave, Crypt, Act 4 Lava (`Lava` in the README) | Nothing more ([pd2-resurrected#929](https://github.com/Project-Resurrected/pd2-resurrected/pull/929)) |
 | Maze, one extra hook | Barracks, Jail, Lair, Durance, Dungeon, Act 3 Sewer, Act 2 Sewer, Ice, Harem, Basement, Spider, Temple, Act 5 Lava (own name, not yet set) | A no-op ring-grower hook plus a game check for each |
 | Maze, own growers | Arcane, Catacombs, Tombs | A spike and a hook for each grower |
 | Outdoor, connectable pieces | Jungle, Snow/Barricade, Siege, Kurast | The outdoor builder, Jungle first |
@@ -230,7 +230,7 @@ A blank cell keeps the default; Tunneling Depths keeps level 85 here.
 ### 3.6 Maze maps and the author's own pieces
 
 **What Cartographer reads.** For a maze map it reads D2's tables and writes to none of them.
-- **The tileset's 15 room pieces.** D2 picks a maze room's piece as *tileset base + exit mask*: LvlPrest `Def` base+1 … base+15 are `<tileset> W, E, EW, S, … NSEW` ([pd2-resurrected#929](https://github.com/synpoox/pd2-resurrected/pull/929) §2.3). The base per tileset is hardcoded in D2's piece picker `0x3eb960`, not stored in a table.
+- **The tileset's 15 room pieces.** D2 picks a maze room's piece as *tileset base + exit mask*: LvlPrest `Def` base+1 … base+15 are `<tileset> W, E, EW, S, … NSEW` ([pd2-resurrected#929](https://github.com/Project-Resurrected/pd2-resurrected/pull/929) §2.3). The base per tileset is hardcoded in D2's piece picker `0x3eb960`, not stored in a table.
 - **The tile files** from LvlTypes.
 - **The room size and merge chance** from the LvlMaze row of a vanilla level of that tileset.
 
@@ -276,10 +276,10 @@ Each phase gets one issue and a PR, plus a game check in Hell on a level 90+ cha
 | # | Phase | Work | Done when |
 |---|---|---|---|
 | 0 | Glossary + ADR | Glossary entries for *slot level*, *layout graph*, *map record*. An ADR records: standalone, never loaded with core-maps, one map per game, and the §3.0 simplicity rules as a release requirement | ADR merged |
-| ✅ | Spikes | DRLG steering ([pd2-resurrected#929](https://github.com/synpoox/pd2-resurrected/pull/929)), level regeneration ([pd2-resurrected#930](https://github.com/synpoox/pd2-resurrected/pull/930)) | Done |
+| ✅ | Spikes | DRLG steering ([pd2-resurrected#929](https://github.com/Project-Resurrected/pd2-resurrected/pull/929)), level regeneration ([pd2-resurrected#930](https://github.com/Project-Resurrected/pd2-resurrected/pull/930)) | Done |
 | 1 | Skeleton | `plugin/cartographer` target, standalone (no `pd2_engine.h`). Table loader with the §3.0 checks, `cartographer-report.txt` and `cartographer check`. Slot rows, the installer (or D2RLoader row injection), gates, the one-map rule and the portal | A 2-cell `maps.txt` opens a map; a typo gives a plain-English error; a second open is refused |
 | 2 | Layout graph | The pure generator, the shape and size presets, and `shapes.txt`. Unit tests in a new C++ test harness | 10k seeds per preset meet their rules |
-| 3 | Guided maze | Productise the [pd2-resurrected#929](https://github.com/synpoox/pd2-resurrected/pull/929) prototype: hooks, ring-grower no-op, special-room steer, cache, fallback, and the option C piece-set hook with `tilesets.txt` (§3.6) | `Cave`/`Corridor` and `Crypt`/`Branching` build in shape in 50 games and stay the same after an unload |
+| 3 | Guided maze | Productise the [pd2-resurrected#929](https://github.com/Project-Resurrected/pd2-resurrected/pull/929) prototype: hooks, ring-grower no-op, special-room steer, cache, fallback, and the option C piece-set hook with `tilesets.txt` (§3.6) | `Cave`/`Corridor` and `Crypt`/`Branching` build in shape in 50 games and stay the same after an unload |
 | 4 | Own outdoor builder | [cartographer-outdoor-builder.md](cartographer-outdoor-builder.md), Act 3 jungle first | `Jungle`/`Corridor` (Shorelines) builds in shape in 50 games |
 | 5 | Map stats | `mapstats.txt` pool and draw, `cartographer.txt`, the `ItemStats` mode, area columns, the panel | N properties drawn per map, each showing its game text; area columns right in game |
 | 6 | Map events | `mapevents.txt`, `EventChance`, the five kinds, the event room, message | Each kind fires in game |
