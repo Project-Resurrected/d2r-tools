@@ -6,7 +6,7 @@ Read [AGENTS.md](AGENTS.md) (ownership and safety rules) and the affected plugin
 ## Build and validate
 
 ```powershell
-git clone --recurse-submodules https://github.com/synpoox/d2r-tools    # or: git submodule update --init
+git clone --recurse-submodules https://github.com/Project-Resurrected/d2r-tools    # or: git submodule update --init
 powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Plugin <name> -Test
 ```
 

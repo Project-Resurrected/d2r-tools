@@ -24,7 +24,7 @@ By Synpoo. Tested on D2R 3.3 with D2RLoader 1.3.1; other versions are attempted.
 ## Installation
 
 1. Download `better-automap.dll` from the latest build (the `better-automap` artifact of the monorepo's
-   [ci workflow](https://github.com/synpoox/d2r-tools/actions/workflows/ci.yml)).
+   [ci workflow](https://github.com/Project-Resurrected/d2r-tools/actions/workflows/ci.yml)).
 2. Close the game.
 3. Copy `better-automap.dll` into `<D2R folder>\d2rloader\plugins\` (create the folder if it is missing). It then
    works with every mod.

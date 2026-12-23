@@ -99,7 +99,7 @@ Evidence level of every row: static, dump (not game). Ten of the eleven RVAs are
 
 Game layout used: `game + 0x104` difficulty (u8), `game + 0x106` data flag (u8), `game + 0x1aac8` counters. The item unit's `+0x04` field is the class row (i32). The item record has `+0x80` code (4 letters), `+0x94` pSpell. Item spell 16 is free in vanilla D2R. The town is Harrogath, level 109.
 
-For [PD2 Resurrected #1579](https://github.com/synpoox/pd2-resurrected/issues/1579), the portal and map quality read the item class row from the native unit supplied by the hook.
+For [PD2 Resurrected #1579](https://github.com/Project-Resurrected/pd2-resurrected/issues/1579), the portal and map quality read the item class row from the native unit supplied by the hook.
 Ghidra disassembly of the old getter at `0x349860` on image `0x6ab3782c` shows the non-null path at `0x349886`: `MOV EAX,dword ptr [RCX + 0x4]`.
 The 3.4 report shows the same image stamp and a missing getter signature. Detours can replace that getter's entry, as documented for [MultiSpec](../multispec.md). The SDK item service needs an opaque item handle and these hooks receive a native pointer. Callers still check the item pointer and use the signature-checked, bounds-checked record lookup.
 

@@ -10,4 +10,4 @@ The mod's item tables define the proc spell, chance and level. The config contro
 
 Use cast-triggers in the loader console to see activation and proc counters. The plugin checks the dispatcher, the Core provider and guarded native sites before applying its changes. If a guard fails, the console and log identify the inactive plugin. The optional critical-strike trigger also requires a qualified native stat provider. The three custom combat outcome mappings require an unowned dispatcher.
 
-See the [compatibility record and runtime checks](https://github.com/synpoox/d2r-tools/blob/main/docs/reverse-engineering/cast-triggers.md) for the 1.4 migration.
+See the [compatibility record and runtime checks](https://github.com/Project-Resurrected/d2r-tools/blob/main/docs/reverse-engineering/cast-triggers.md) for the 1.4 migration.

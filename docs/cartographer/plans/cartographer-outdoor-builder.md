@@ -2,7 +2,7 @@
 
 # Plan: Cartographer's own outdoor level builder
 
-2026-11-11. This is part of [cartographer-plugin.md](cartographer-plugin.md), phase 4. D2R's own outdoor builders can't build a map level, as [#929](https://github.com/synpoox/pd2-resurrected/pull/929) §3 shows, so Cartographer builds outdoor levels itself, from D2R's own pieces and primitives.
+2026-11-11. This is part of [cartographer-plugin.md](cartographer-plugin.md), phase 4. D2R's own outdoor builders can't build a map level, as [#929](https://github.com/Project-Resurrected/pd2-resurrected/pull/929) §3 shows, so Cartographer builds outdoor levels itself, from D2R's own pieces and primitives.
 
 Each claim is labelled:
 
@@ -222,8 +222,8 @@ Total about 24–25 days for jungle plus snow, before families 3–5.
 
 ## Key references
 
-- `docs/research/drlg-steering.md` on pd2-resurrected branch [`docs/drlg-steering-spike`](https://github.com/synpoox/pd2-resurrected/tree/docs/drlg-steering-spike) ([pd2-resurrected#929](https://github.com/synpoox/pd2-resurrected/pull/929)) and `docs/research/level-regeneration.md` on pd2-resurrected branch [`claude/level-regen-spike-117061`](https://github.com/synpoox/pd2-resurrected/tree/claude/level-regen-spike-117061) ([pd2-resurrected#930](https://github.com/synpoox/pd2-resurrected/pull/930))
-- `plugin/cartographer-steer-spike/plugin.cpp` on pd2-resurrected branch [`spike/cartographer-steer-proto`](https://github.com/synpoox/pd2-resurrected/tree/spike/cartographer-steer-proto): the pattern for the `0x3271c0` hook and its byte checks
+- `docs/research/drlg-steering.md` on pd2-resurrected branch [`docs/drlg-steering-spike`](https://github.com/Project-Resurrected/pd2-resurrected/tree/docs/drlg-steering-spike) ([pd2-resurrected#929](https://github.com/Project-Resurrected/pd2-resurrected/pull/929)) and `docs/research/level-regeneration.md` on pd2-resurrected branch [`claude/level-regen-spike-117061`](https://github.com/Project-Resurrected/pd2-resurrected/tree/claude/level-regen-spike-117061) ([pd2-resurrected#930](https://github.com/Project-Resurrected/pd2-resurrected/pull/930))
+- `plugin/cartographer-steer-spike/plugin.cpp` on pd2-resurrected branch [`spike/cartographer-steer-proto`](https://github.com/Project-Resurrected/pd2-resurrected/tree/spike/cartographer-steer-proto): the pattern for the `0x3271c0` hook and its byte checks
 - `third_party/PluginSDK/include/D2RLPlugin/hooks.h`
 - `d2rAI-toolkit/d2r-data/93847/data/global/excel/lvlprest.txt`: input for the catalogue tool
 - Local decompiles (not in the repo) of `0x3271c0`, `0x3ee320`, `0x3ee780`, `0x3ecfc0`, `0x3f0490`, `0x3fd170`
