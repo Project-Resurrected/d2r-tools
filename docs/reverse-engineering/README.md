@@ -129,3 +129,5 @@ Plugins do not gate on this image: there is no version check, and addresses here
 
 This table is an index. The feature documents hold the guards and evidence; an entry here is not enough to justify
 an unguarded hook.
+
+- [Loot Filter](loot-filter.md) covers the read-only nearby item snapshot.
