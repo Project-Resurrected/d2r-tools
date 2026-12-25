@@ -109,8 +109,8 @@ command. Keep them in every release: they turn "it crashes" into one log line.
 | Sound table (`sound_guard.*`) | The first start after an install builds D2R's cache and loads only D2R's sounds; the mod's sound ids are past the table | Makes the read return "no sound" instead of crashing; logs once and asks for a restart |
 | Item type ids (`item_type_check.*`) | The mod's itemtypes.txt moved a row D2R.exe tests by number (for example rune 75) | Logs each mismatch. Fix the data |
 
-Background: [knowledge/d2rloader.md](../knowledge/d2rloader.md) and
-[knowledge/porting-classic-mods.md](../knowledge/porting-classic-mods.md).
+Background: [d2rAI-toolkit knowledge/d2rloader.md](https://github.com/Project-Resurrected/d2rAI-toolkit/blob/main/knowledge/d2rloader.md) and
+[d2rAI-toolkit knowledge/porting-classic-mods.md](https://github.com/Project-Resurrected/d2rAI-toolkit/blob/main/knowledge/porting-classic-mods.md).
 
 ### Item type ids
 
@@ -174,7 +174,7 @@ another plugin's function.
 ## Building a new game system
 
 A system such as a mapping system or a new crafting bench is several parts in one plugin, next to a lot of data.
-Plan it with [knowledge/new-game-systems.md](../knowledge/new-game-systems.md) before you write code. In the plugin:
+Plan it with [d2rAI-toolkit knowledge/new-game-systems.md](https://github.com/Project-Resurrected/d2rAI-toolkit/blob/main/knowledge/new-game-systems.md) before you write code. In the plugin:
 
 - **One part per hook**, each in its own file with an `Install<Part>` function, a row in `g_parts` and an off-switch
   word (for example `mapportal`, `mapmods`, `maplevel`). Then a crash can be narrowed down by turning parts off.
