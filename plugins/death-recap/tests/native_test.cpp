@@ -63,6 +63,27 @@ MutationResult GetOriginal(const D2RL::PluginContext*, D2RL::Mutations::Transact
 	*original = failure == 3 ? nullptr : reinterpret_cast<void*>(FakeMode); return failure == 3 ? MutationResult::Unavailable : MutationResult::Success;
 }
 MutationResult CancelMutation(const D2RL::PluginContext*, D2RL::Mutations::TransactionHandle) noexcept { ++cancels; return MutationResult::Success; }
+void ScanTests() {
+	std::array<uint8_t, 4096> image {};
+	auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(image.data()); dos->e_lfanew = 128;
+	auto* nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(image.data() + 128);
+	nt->FileHeader.NumberOfSections = 1; nt->FileHeader.SizeOfOptionalHeader = sizeof(nt->OptionalHeader);
+	auto* section = IMAGE_FIRST_SECTION(nt); section->VirtualAddress = 1024; section->Misc.VirtualSize = 2048; section->Characteristics = IMAGE_SCN_MEM_EXECUTE;
+	const auto base = reinterpret_cast<uintptr_t>(image.data());
+	auto* const code = image.data() + 1024;
+	CHECK(!Find(base, "48 8B ?? 05"));
+	const uint8_t match[] {0x48, 0x8b, 0x11, 0x05};
+	std::memcpy(code + 2044, match, 4); std::memcpy(code + 100, match, 3);
+	CHECK(Find(base, "48 8B ?? 05") == code + 2044);  // the last place it fits, past a near match
+	CHECK(Find(base, "?? 8B 11 05") == code + 2044);
+	CHECK(!Find(base, "48 8B 11 05 ??"));  // runs past the end
+	std::memcpy(code, match, 4);
+	CHECK(!Find(base, "48 8B ?? 05"));  // twice: not unique
+	std::memset(code + 2044, 0, 4);
+	CHECK(Find(base, "48 8B ?? 05") == code);
+	std::memcpy(image.data() + 1024 + 2048, match, 4);  // outside the section
+	CHECK(Find(base, "48 8B ?? 05") == code);
+}
 void MutationTests() {
 	std::array<uint8_t, 4096> image {};
 	auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(image.data()); dos->e_lfanew = 128;
@@ -104,6 +125,7 @@ void TestReplacement() {
 }
 int main() {
 	TestReplacement();
+	ScanTests();
 	// RB goes down and up entirely between two UI updates.
 	PadEdges pad;
 	pad.Sample(XINPUT_GAMEPAD_RIGHT_SHOULDER);

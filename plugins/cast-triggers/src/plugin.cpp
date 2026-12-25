@@ -37,6 +37,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <mutex>
 #include <span>
@@ -1003,6 +1004,9 @@ std::uintptr_t FindUnitStatDispatcher() noexcept {
     const auto* pe = reinterpret_cast<const IMAGE_NT_HEADERS64*>(Base + dos->e_lfanew);
     if (pe->Signature != IMAGE_NT_SIGNATURE || pe->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC) return 0;
 
+    const std::boyer_moore_horspool_searcher tail(
+        DispatchUnitStatEventExpected.data() + EntryJumpSize,
+        DispatchUnitStatEventExpected.data() + DispatchUnitStatEventExpected.size());
     std::uintptr_t match{};
     const auto* section = IMAGE_FIRST_SECTION(pe);
     for (unsigned index = 0; index < pe->FileHeader.NumberOfSections; ++index, ++section) {
@@ -1013,9 +1017,8 @@ std::uintptr_t FindUnitStatDispatcher() noexcept {
         if (start >= pe->OptionalHeader.SizeOfImage || size > pe->OptionalHeader.SizeOfImage - start) return 0;
         if (size < DispatchUnitStatEventExpected.size()) continue;
         const auto* end = Base + start + size;
-        for (auto* candidate = Base + start + EntryJumpSize; candidate <= end - (DispatchUnitStatEventExpected.size() - EntryJumpSize); ++candidate) {
-            if (std::memcmp(candidate, DispatchUnitStatEventExpected.data() + EntryJumpSize,
-                    DispatchUnitStatEventExpected.size() - EntryJumpSize) != 0) continue;
+        for (const auto* candidate = static_cast<const std::uint8_t*>(Base + start + EntryJumpSize);
+                (candidate = std::search(candidate, end, tail)) != end; ++candidate) {
             if (match) return 0;
             match = static_cast<std::uintptr_t>(candidate - Base) - EntryJumpSize;
         }

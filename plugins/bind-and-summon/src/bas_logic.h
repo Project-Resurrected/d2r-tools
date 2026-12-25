@@ -277,14 +277,25 @@ inline auto FindPattern(const uint8_t* data, size_t size, const Pattern& pat, si
 	if (pat.size == 0 || size < pat.size) {
 		return 0;
 	}
-	const uint8_t lead = pat.bytes[0];
+	// Search for the pattern byte that is rarest in a sample of the data: the first one is often 48, which code is full of.
+	uint32_t seen[256] {};
+	for (size_t i = 0; i < size; i += size / 4096 + 1) {
+		++seen[data[i]];
+	}
+	size_t key = 0;  // bytes[0] is never wild
+	for (size_t i = 1; i < pat.size; ++i) {
+		if (!pat.wild[i] && seen[pat.bytes[i]] < seen[pat.bytes[key]]) {
+			key = i;
+		}
+	}
 	const uint8_t* const end = data + size - pat.size + 1;
 	for (const uint8_t* p = data; p < end;) {
-		p = static_cast<const uint8_t*>(std::memchr(p, lead, static_cast<size_t>(end - p)));
-		if (p == nullptr) {
+		const void* const hit = std::memchr(p + key, pat.bytes[key], static_cast<size_t>(end - p));
+		if (hit == nullptr) {
 			break;
 		}
-		size_t i = 1;
+		p = static_cast<const uint8_t*>(hit) - key;
+		size_t i = 0;
 		while (i < pat.size && (pat.wild[i] || p[i] == pat.bytes[i])) {
 			++i;
 		}
