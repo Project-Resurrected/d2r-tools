@@ -54,6 +54,16 @@ int main() {
 	CHECK(loaded[0].life.lost == 1000 && loaded[0].mana.last == 500 && loaded[0].capturePartial && loaded[0].replicated && loaded[0].feedDropped == 3);
 	CHECK(!Decode(bytes.substr(0, bytes.size() - 30), loaded)); CHECK(loaded.size() == 1);
 	CHECK(!Decode(bytes + "trailing", loaded));
+	// Any whitespace separates numbers; a token that is not exactly one number in range fails.
+	CHECK(Encode({}) == "D2RRECAP4\n0\n" && bytes.starts_with("D2RRECAP4\n1\n7 100 0 "));
+	std::string spaced = "\r\n ";
+	for (const char c : bytes) spaced += c == '\n' ? "\r\n" : c == ' ' ? "\t " : std::string(1, c);
+	CHECK(Decode(spaced, loaded) && Encode(loaded) == bytes);
+	for (const char* bad : {"x", "-1", "7x", "18446744073709551616", "0000000000000000000007"})
+		CHECK(!Decode("D2RRECAP4\n1\n" + std::string(bad) + bytes.substr(13), loaded));
+	auto extreme = history;
+	extreme[0].timeline[1].damage.post = Confirm(INT32_MIN); extreme[0].timeline[1].damage.pre = Confirm(INT32_MAX);
+	CHECK(Decode(Encode(extreme), loaded) && loaded[0].timeline[1].damage.post.value == INT32_MIN && loaded[0].timeline[1].damage.pre.value == INT32_MAX);
 	CHECK(!Decode("D2RRECAP5\n0\n", loaded));
 	CHECK(!Decode("D2RRECAP1\n999999999\n", loaded));
 	// Reconstruct the previous wire format to prove existing reports still load.
