@@ -1,0 +1,1 @@
+- Finds its places in the game code faster when the game starts.

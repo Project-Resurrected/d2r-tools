@@ -65,6 +65,12 @@ int main() {
 	size_t first = 0;
 	assert(ParsePattern("48 8B ?? 05", &p) && FindPattern(code, sizeof(code), p, &first) == 1 && first == 1);
 	assert(ParsePattern("48 8B", &p) && FindPattern(code, sizeof(code), p, &first) == 2 && first == 1);
+	// In more than 4096 bytes a sample picks the byte to search for: the only match, in the last place it fits, past a near one.
+	static uint8_t big[10000];
+	big[5] = big[9996] = 0x48;
+	big[6] = big[9997] = 0x8B;
+	big[9999] = 0x05;
+	assert(ParsePattern("48 8B ?? 05", &p) && FindPattern(big, sizeof(big), p, &first) == 1 && first == 9996);
 	assert(CallTarget(code + 9) == code + 9 + 5 + 0x10 && CallTarget(code) == nullptr && CallTarget(nullptr) == nullptr);
 
 	std::puts("bas_logic_test: all passed");

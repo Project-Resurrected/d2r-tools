@@ -95,5 +95,38 @@ int main() {
 	const uint8_t data[] = {0x00, 0x40, 0x53, 0x11, 0xE8, 0x40, 0x53, 0x22, 0xE9};
 	size_t at = 0;
 	assert(ParsePattern("40 53 ?? E8", &p) && FindPattern(data, sizeof(data), p, &at) == 1 && at == 1);
+	// In more than 4096 bytes a sample picks the byte to search for: the only match, in the last place it fits, past a near one.
+	static uint8_t big[10000];
+	big[5] = big[9996] = 0x48;
+	big[6] = big[9997] = 0x8B;
+	big[9999] = 0x05;
+	assert(ParsePattern("48 8B ?? 05", &p) && FindPattern(big, sizeof(big), p, &at) == 1 && at == 9996);
+	// Against a plain compare at every offset; few byte values make many near matches, overlaps and matches at both ends.
+	uint32_t random = 1;
+	const auto roll = [&](uint32_t limit) { return (random = random * 1103515245u + 12345u) / 65536u % limit; };
+	for (int round = 0; round < 2000; ++round) {
+		const size_t size = 1 + roll(round % 50 == 0 ? sizeof(big) : 60);
+		for (size_t i = 0; i < size; ++i) {
+			big[i] = static_cast<uint8_t>(roll(4));
+		}
+		p.size = 1 + roll(6);
+		for (size_t i = 0; i < p.size; ++i) {
+			p.wild[i] = i > 0 && roll(3) == 0;
+			p.bytes[i] = static_cast<uint8_t>(roll(5));
+		}
+		int count = 0;
+		size_t want = 0;
+		for (size_t offset = 0; offset + p.size <= size && count < 2; ++offset) {
+			size_t i = 0;
+			while (i < p.size && (p.wild[i] || big[offset + i] == p.bytes[i])) {
+				++i;
+			}
+			if (i == p.size && count++ == 0) {
+				want = offset;
+			}
+		}
+		at = 0;
+		assert(FindPattern(big, size, p, &at) == count && at == want);
+	}
 	return 0;
 }

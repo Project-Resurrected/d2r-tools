@@ -31,12 +31,23 @@ inline const uint8_t* Find(uintptr_t base, const char* sig) noexcept {
 		const auto& s = sections[i];
 		if (!(s.Characteristics & IMAGE_SCN_MEM_EXECUTE) || s.Misc.VirtualSize < p.size) continue;
 		const auto* start = reinterpret_cast<const uint8_t*>(base + s.VirtualAddress);
-		for (size_t at = 0; at <= s.Misc.VirtualSize - p.size; ++at) {
+		// Search for the pattern byte that is rarest in a sample of the code, then compare the rest there.
+		std::array<uint32_t, 256> seen {};
+		for (size_t at = 0; at < s.Misc.VirtualSize; at += s.Misc.VirtualSize / 4096 + 1) ++seen[start[at]];
+		size_t key = p.size;
+		for (size_t n = 0; n < p.size; ++n)
+			if (p.bytes[n] >= 0 && (key == p.size || seen[p.bytes[n]] < seen[p.bytes[key]])) key = n;
+		if (key == p.size) return nullptr;  // only wildcards: no such place
+		const auto* const end = start + s.Misc.VirtualSize - p.size + 1;
+		for (const auto* at = start; at < end; ++at) {
+			const void* const hit = std::memchr(at + key, p.bytes[key], static_cast<size_t>(end - at));
+			if (!hit) break;
+			at = static_cast<const uint8_t*>(hit) - key;
 			size_t n = 0;
-			while (n < p.size && (p.bytes[n] < 0 || start[at + n] == p.bytes[n])) ++n;
+			while (n < p.size && (p.bytes[n] < 0 || at[n] == p.bytes[n])) ++n;
 			if (n != p.size) continue;
 			if (result) return nullptr;
-			result = start + at;
+			result = at;
 		}
 	}
 	return result;

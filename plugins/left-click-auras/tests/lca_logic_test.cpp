@@ -76,6 +76,12 @@ int main() {
 	const uint8_t data[] = {0x90, 0x48, 0x11, 0xC3, 0x48, 0x22, 0xC3};
 	size_t first = 0;
 	assert(FindPattern(data, sizeof(data), pat, &first) == 2 && first == 1);
+	// In more than 4096 bytes a sample picks the byte to search for: the only match, in the last place it fits, past a near one.
+	static uint8_t big[10000];
+	big[5] = big[9996] = 0x48;
+	big[6] = big[9997] = 0x8B;
+	big[9999] = 0x05;
+	assert(ParsePattern("48 8B ?? 05", &pat) && FindPattern(big, sizeof(big), pat, &first) == 1 && first == 9996);
 	const uint8_t call[] = {0xE8, 0x10, 0x00, 0x00, 0x00};
 	assert(CallTarget(call) == call + 0x15);
 	assert(!ParsePattern("4", &pat));

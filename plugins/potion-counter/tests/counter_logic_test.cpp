@@ -48,5 +48,11 @@ int main() {
 	const uint8_t code[] = {0x90, 0x48, 0x8B, 0x11, 0x05, 0x48, 0x8B, 0x22, 0x06};
 	size_t at = 0;
 	assert(ParsePattern("48 8B ?? 05", &p) && FindPattern(code, sizeof(code), p, &at) == 1 && at == 1);
+	// In more than 4096 bytes a sample picks the byte to search for: the only match, in the last place it fits, past a near one.
+	static uint8_t big[10000];
+	big[5] = big[9996] = 0x48;
+	big[6] = big[9997] = 0x8B;
+	big[9999] = 0x05;
+	assert(ParsePattern("48 8B ?? 05", &p) && FindPattern(big, sizeof(big), p, &at) == 1 && at == 9996);
 	return 0;
 }
