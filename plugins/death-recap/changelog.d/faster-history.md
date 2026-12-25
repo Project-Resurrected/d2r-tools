@@ -1,0 +1,1 @@
+- Loads and saves the death history faster.

@@ -5,6 +5,7 @@
 #include <limits>
 #include <type_traits>
 #include <charconv>
+#include <string_view>
 #ifdef _WIN32
 #define NOMINMAX
 #include <windows.h>
@@ -14,19 +15,33 @@ namespace {
 // A versioned numeric wire format, never a raw C++ structure or engine pointer.
 struct Writer {
 	bool ok = true;
-	std::ostringstream out;
-	template<class T> void operator()(T& value) {
-		if constexpr (std::is_signed_v<T>) out << static_cast<int64_t>(value);
-		else out << static_cast<uint64_t>(value);
-		out << ' ';
+	std::string out;
+	template<class T> void Number(T value) {
+		char text[24];
+		const auto end = [&] {
+			if constexpr (std::is_signed_v<T>) return std::to_chars(text, text + sizeof(text), static_cast<int64_t>(value)).ptr;
+			else return std::to_chars(text, text + sizeof(text), static_cast<uint64_t>(value)).ptr;
+		}();
+		out.append(text, end);
 	}
+	template<class T> void operator()(T& value) { Number(value); out += ' '; }
 };
 struct Reader {
-	std::istringstream in;
+	std::string_view in;
 	bool ok = true;
+	static bool Space(char c) noexcept { return c == ' ' || (c >= '\t' && c <= '\r'); }
+	std::string_view Token() noexcept {
+		size_t begin = 0;
+		while (begin < in.size() && Space(in[begin])) ++begin;
+		size_t end = begin;
+		while (end < in.size() && !Space(in[end])) ++end;
+		const auto text = in.substr(begin, end - begin);
+		in.remove_prefix(end);
+		return text;
+	}
 	template<class T> void operator()(T& value) {
-		std::string text;
-		if (!(in >> text) || text.size() > 21) { ok = false; return; }
+		const auto text = Token();
+		if (text.empty() || text.size() > 21) { ok = false; return; }
 		if constexpr (std::is_signed_v<T>) {
 			int64_t n = 0; const auto result = std::from_chars(text.data(), text.data() + text.size(), n);
 			if (result.ec != std::errc{} || result.ptr != text.data() + text.size() || n < std::numeric_limits<T>::min() || n > std::numeric_limits<T>::max()) { ok = false; return; }
@@ -109,33 +124,33 @@ void StringJson(std::ostream& o, const std::string& text) {
 }
 std::string Encode(const History& history) {
 	Writer a;
-	a.out << "D2RRECAP4\n" << history.size() << '\n';
+	a.out = "D2RRECAP4\n"; a.Number(history.size()); a.out += '\n';
 	for (auto r : history) {
 		ReportWire(a, r);
-		a.out << r.areaName.size() << ' ';
+		a.Number(r.areaName.size()); a.out += ' ';
 		for (uint8_t c : r.areaName)
 			a(c);
-		a.out << r.names.size() << '\n';
+		a.Number(r.names.size()); a.out += '\n';
 		for (auto& name : r.names) {
-			a(name.unit.type); a(name.unit.id); a(name.unit.classId); a(name.bank); a.out << name.text.size() << ' ';
+			a(name.unit.type); a(name.unit.id); a(name.unit.classId); a(name.bank); a.Number(name.text.size()); a.out += ' ';
 			for (uint8_t c : name.text) a(c);
-			a.out << '\n';
+			a.out += '\n';
 		}
-		a.out << r.timeline.size() << '\n';
+		a.Number(r.timeline.size()); a.out += '\n';
 		for (auto& e : r.timeline) {
 			if (!e.tick.measured) e.tick = {}; // diagnostic offers are live-export only
 			EventWire(a, e);
 			if (!a.ok) return {};
-			a.out << '\n';
+			a.out += '\n';
 		}
 	}
-	return a.out.str();
+	return std::move(a.out);
 }
 bool Decode(const std::string& bytes, History& history) {
 	if (bytes.size() > 32 * 1024 * 1024) return false;
-	Reader a {std::istringstream(bytes)};
-	std::string magic; size_t count = 0; a.in >> magic >> count;
-	if (!a.in || (magic != "D2RRECAP1" && magic != "D2RRECAP2" && magic != "D2RRECAP3" && magic != "D2RRECAP4") || count > 100) return false;
+	Reader a {bytes};
+	const auto magic = a.Token(); size_t count = 0; a(count);
+	if (!a.ok || (magic != "D2RRECAP1" && magic != "D2RRECAP2" && magic != "D2RRECAP3" && magic != "D2RRECAP4") || count > 100) return false;
 	History loaded;
 	for (size_t i = 0; i < count; ++i) {
 		Report r;
@@ -160,8 +175,9 @@ bool Decode(const std::string& bytes, History& history) {
 			if (!a.ok) return false;
 			r.names.push_back(std::move(name));
 		}
-		size_t events = 0; a.in >> events;
-		if (!a.ok || !a.in || events == 0 || events > 4096) return false;
+		size_t events = 0; a(events);
+		if (!a.ok || events == 0 || events > 4096) return false;
+		r.timeline.reserve(events);
 		uint64_t sequence = 0, ms = 0;
 		for (size_t j = 0; j < events; ++j) {
 			Event e;
@@ -176,8 +192,7 @@ bool Decode(const std::string& bytes, History& history) {
 		if (r.timeline.back().kind != Kind::Death || r.timeline.back().cause != Evidence::Confirmed || ms != r.deathMs || r.windowStartMs > r.deathMs) return false;
 		loaded.push_back(std::move(r));
 	}
-	a.in >> std::ws;
-	if (!a.ok || !a.in.eof()) return false;
+	if (!a.ok || !a.Token().empty()) return false;
 	history = std::move(loaded); return true;
 }
 bool WriteAtomic(const std::filesystem::path& path, const std::string& bytes) {
