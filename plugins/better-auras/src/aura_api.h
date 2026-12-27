@@ -59,7 +59,7 @@ struct Api {
 	int64_t (*scheduleAuraTick)(Game*, Unit*, int32_t skill, int32_t level, int32_t a5, int32_t rightSkill) noexcept;
 	// (game, unit, type, key): remove the unit's timer events of that type; key 0 = all, else event key == key.
 	void (*removeEvents)(Game*, Unit*, int32_t type, int32_t key) noexcept;
-	// (game) -> the a5 value 0x43b680 passes to the scheduler (a game-frame-like value; must not be 0 or -1).
+	// (game) -> the a5 value 0x43b680 passes to the scheduler: a new cast id (D2RCore's GenerateUnitCastId), never 0 or -1.
 	int32_t (*tickArg)(Game*) noexcept;
 	// (unit) -> the unit's game (server).
 	Game* (*unitGame)(Unit*) noexcept;
@@ -93,7 +93,7 @@ struct Api {
 extern Api api;
 extern StartRightAuraFn startRightAuraOriginal;  // set by the hook; StartAura calls it
 
-void Bind(uint64_t exeBase) noexcept;
+auto Bind(uint64_t exeBase) noexcept -> bool;  // false: D2RCore has no GenerateUnitCastId
 
 // --- Record / stat constants (build 93847) ------------------------------------------------------------------------
 inline constexpr int SkFlags24 = 0x24;     // bit 0x20 aura (the bit 0x438a70 / 0x43b680 test), bit 0x40 periodic

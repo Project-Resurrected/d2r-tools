@@ -496,7 +496,10 @@ auto InstallHooks(const D2RL::PluginContext* context) -> bool {
 		return g_hooksOk;
 	}
 	g_hooksTried = true;
-	aura::Bind(context->exeBase);
+	if (!aura::Bind(context->exeBase)) {
+		std::snprintf(g_hookReport, sizeof(g_hookReport), "this D2RLoader has no GenerateUnitCastId export");
+		return false;
+	}
 	struct H {
 		const char* name;
 		uint64_t rva;
