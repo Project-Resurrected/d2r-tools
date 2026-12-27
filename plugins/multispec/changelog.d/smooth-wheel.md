@@ -1,0 +1,1 @@
+- One scroll on a touchpad or a smooth wheel no longer skips past several specs.

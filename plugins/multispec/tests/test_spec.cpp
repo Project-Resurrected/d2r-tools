@@ -448,6 +448,19 @@ void TestSpecPanelLayout() {
 	CHECK(panel::ParseStep("multispec/SpecUp2") == 0);
 	CHECK(panel::ParseStep("SkillsTreePanel") == 0);
 	CHECK(panel::ParseStep(nullptr) == 0);
+	// The wheel: one step per whole notch (120). Touchpads and smooth wheels send smaller pieces.
+	panel::WheelSteps wheel;
+	CHECK(wheel.Feed(120) == 1);
+	CHECK(wheel.Feed(-120) == -1);
+	CHECK(wheel.Feed(240) == 1);  // two notches in one message are still one step, as before
+	int steps = 0;
+	for (int i = 0; i < 12; ++i) steps += wheel.Feed(10);
+	CHECK(steps == 1);
+	CHECK(wheel.Feed(60) == 0);
+	CHECK(wheel.Feed(-60) == 0);  // back to where it started
+	CHECK(wheel.Feed(90) == 0);
+	wheel.Reset();
+	CHECK(wheel.Feed(30) == 0);  // a new visit does not finish the last one's notch
 	CHECK(panel::NextSpec(1, 3, 1) == 2);
 	CHECK(panel::NextSpec(2, 3, -1) == 1);
 	CHECK(panel::NextSpec(3, 3, 1) == 1);   // wraps at the top
