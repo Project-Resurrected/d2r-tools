@@ -45,6 +45,21 @@ auto BuildLayout(int32_t numbers, char* out, size_t size) noexcept -> size_t;
 // The step in an arrow's click message: +1 "multispec/SpecUp", -1 "multispec/SpecDown", 0 for any other text.
 auto ParseStep(const char* text) noexcept -> int32_t;
 
+// Turns the wheel's deltas into steps: +1 up, -1 down, once a whole notch has come in. Precision wheels and touchpads
+// send smaller pieces of one.
+struct WheelSteps {
+	static constexpr int32_t Notch = 120;  // WHEEL_DELTA
+	int32_t rest = 0;
+
+	constexpr auto Feed(int32_t delta) noexcept -> int32_t {
+		rest += delta;
+		const int32_t notches = rest / Notch;
+		rest -= notches * Notch;
+		return notches > 0 ? 1 : (notches < 0 ? -1 : 0);
+	}
+	constexpr void Reset() noexcept { rest = 0; }
+};
+
 // The spec one step away, wrapping at both ends. An active spec above specCount (spec_count was lowered) steps back into
 // range: up to 1, down to specCount. 0 when there is nowhere to go (one spec, or the active spec is unknown).
 auto NextSpec(int32_t active, int32_t specCount, int32_t step) noexcept -> int32_t;

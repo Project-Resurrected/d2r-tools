@@ -41,6 +41,8 @@ int32_t g_specCount = 1;
 char g_layout[65536];  // one number per spec, up to MaxSpecs
 
 std::atomic<bool> g_open {false};
+std::atomic<bool> g_newVisit {false};  // the panel has opened since the last wheel message
+panel::WheelSteps g_wheel;             // the window's thread only
 std::atomic<int32_t> g_active {0};
 std::atomic<ULONGLONG> g_swapStarted {0};  // 0: no swap on its way
 std::atomic<HWND> g_window {nullptr};
@@ -76,8 +78,12 @@ void __cdecl Step(const D2RL::PluginContext*, void* step) noexcept {
 auto CALLBACK WheelProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) -> LRESULT {
 	const WNDPROC game = g_gameProc.load();
 	if (message == WM_MOUSEWHEEL && g_open.load() && g_threads != nullptr) {
-		const int32_t step = GET_WHEEL_DELTA_WPARAM(wParam) > 0 ? 1 : -1;
-		(void)g_threads->runOnUiThread(g_context, Step, reinterpret_cast<void*>(static_cast<intptr_t>(step)));
+		if (g_newVisit.exchange(false)) {
+			g_wheel.Reset();
+		}
+		if (const int32_t step = g_wheel.Feed(GET_WHEEL_DELTA_WPARAM(wParam)); step != 0) {
+			(void)g_threads->runOnUiThread(g_context, Step, reinterpret_cast<void*>(static_cast<intptr_t>(step)));
+		}
 		return 0;
 	}
 	return game != nullptr ? CallWindowProcW(game, hwnd, message, wParam, lParam) : DefWindowProcW(hwnd, message, wParam, lParam);
@@ -118,6 +124,7 @@ void __cdecl OpenPanel(const D2RL::PluginContext* context, void*) noexcept {
 		plog::Warn("specui: open result %u", static_cast<uint32_t>(r));
 		return;
 	}
+	g_newVisit.store(true);
 	g_open.store(true);
 	WatchWheel();
 	RunCommand("spec-panel");  // the answer shows the active spec and sets the arrows
