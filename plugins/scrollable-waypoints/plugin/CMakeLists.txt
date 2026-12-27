@@ -5,7 +5,7 @@
 cmake_minimum_required(VERSION 3.29)
 project(scrollable_waypoints LANGUAGES CXX RC)
 
-set(D2RL_SDK_DIR "" CACHE PATH "D2RLoader PluginSDK directory (github.com/D2RLoader/PluginSDK at 717f727, SDK 0.3.0)")
+set(D2RL_SDK_DIR "" CACHE PATH "D2RLoader PluginSDK directory (github.com/D2RLoader/PluginSDK at v0.4.0)")
 if(NOT D2RL_SDK_DIR)
 	message(FATAL_ERROR "Pass -DD2RL_SDK_DIR=<PluginSDK checkout>")
 endif()

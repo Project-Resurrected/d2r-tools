@@ -1,4 +1,4 @@
-# Better XP Bar: D2RLoader plugin for D2R 3.3.0 build 93847 (image 0x6ab3782c), PluginSDK 0.3.0.
+# Better XP Bar: D2RLoader plugin for D2R 3.3.0 build 93847 (image 0x6ab3782c), PluginSDK 0.4.0.
 #
 # Two parts:
 #   core/    pure C++20 metrics (no game, no Windows): builds and tests on any platform.

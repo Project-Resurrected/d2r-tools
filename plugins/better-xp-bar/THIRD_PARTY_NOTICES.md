@@ -31,7 +31,7 @@ SOFTWARE.
 
 ## D2RLoader PluginSDK (MIT)
 
-`third_party/PluginSDK` (git submodule, https://github.com/D2RLoader/PluginSDK, pinned at 717f727, SDK 0.3.0).
+`third_party/PluginSDK` (git submodule, https://github.com/D2RLoader/PluginSDK, pinned at v0.4.0).
 
 ```
 MIT License

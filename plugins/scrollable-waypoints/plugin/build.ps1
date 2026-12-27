@@ -2,7 +2,7 @@
 #   powershell -ExecutionPolicy Bypass -File build.ps1 -Sdk <PluginSDK checkout> [-Build <dir>]
 # Output: <Build>\Release\scrollable-waypoints.dll -> copy it to <game>\d2rloader\plugins\.
 param(
-    [Parameter(Mandatory = $true)][string]$Sdk,    # PluginSDK directory (github.com/D2RLoader/PluginSDK at 717f727, SDK 0.3.0)
+    [Parameter(Mandatory = $true)][string]$Sdk,    # PluginSDK directory (github.com/D2RLoader/PluginSDK at v0.4.0)
     [string]$Build = ""                            # build directory (default <this folder>\build)
 )
 $ErrorActionPreference = 'Stop'

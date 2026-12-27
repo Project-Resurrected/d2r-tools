@@ -1,0 +1,1 @@
+- Needs D2RLoader 1.4 or newer; D2RLoader 1.3.1 can no longer load the plugin.

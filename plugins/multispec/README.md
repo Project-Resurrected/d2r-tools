@@ -13,7 +13,8 @@ Switch between them in town from a panel beside the skill tree, without a respec
 ## Requirements
 
 - Diablo II: Resurrected 3.3, offline or TCP/IP. Other versions are attempted, not tested.
-- D2RLoader (tested on 1.3.1)
+- D2RLoader 1.4.x. D2RLoader 1.3.1 and older cannot load this version.
+- Tested in game on D2RLoader 1.3.1, with an earlier version of the plugin
 
 ## Installation
 

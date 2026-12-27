@@ -1,4 +1,4 @@
-# Better Auras: a D2RLoader plugin (D2R 3.3 build 93847, D2RLoader 1.3.1, PluginSDK 0.3.0), scaffolded from
+# Better Auras: a D2RLoader plugin (D2R 3.3 build 93847, D2RLoader 1.4, PluginSDK 0.4.0), scaffolded from
 # d2rAI-toolkit's plugin-template.
 #
 # Build:  powershell -ExecutionPolicy Bypass -File build.ps1            (or by hand:)

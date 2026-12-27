@@ -12,7 +12,8 @@ whole time you're in a game. The orbs and statues are hidden and the frame behin
 ## Requirements
 
 - Diablo II: Resurrected 3.3 (Battle.net or Steam). Other versions are attempted, not tested.
-- D2RLoader (tested on 1.3.1)
+- D2RLoader 1.4.x. D2RLoader 1.3.1 and older cannot load this version.
+- Tested in game on D2RLoader 1.3.1, with an earlier version of the plugin
 
 Works with or without mods. A mod that moves the HUD art keeps it. New art in the stock position is clipped like the
 stock art; set `hide_orbs = false` to keep it whole.

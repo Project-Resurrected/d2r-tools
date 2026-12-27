@@ -41,7 +41,8 @@ in [`examples/first-map/`](examples/first-map/).
 ## Requirements
 
 - Diablo II: Resurrected 3.3 (Battle.net or Steam). Other versions are attempted, not tested.
-- D2RLoader (tested with 1.3.1-beta).
+- D2RLoader 1.4.x. D2RLoader 1.3.1 and older cannot load this version.
+- Tested in game on D2RLoader 1.3.1-beta, with an earlier version of the plugin.
 - A mod. Without one no tables are read, so there are no maps.
 - Not `core-maps` (the PD2-Resurrected map plugin): use one or the other, never both. `cartographer check` warns when
   both are loaded.

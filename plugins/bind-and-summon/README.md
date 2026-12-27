@@ -28,7 +28,8 @@ The file is deleted when they come back. A damaged file is ignored.
 ## Requirements
 
 - Diablo II: Resurrected 3.3 or later (Battle.net or Steam). Other versions are attempted.
-- D2RLoader (tested on 1.4.0)
+- D2RLoader 1.4.x. D2RLoader 1.3.1 and older cannot load this version.
+- Tested in game on D2RLoader 1.4.0, with an earlier version of the plugin
 
 Works in games you host (single player, or a TCP/IP game you created).
 
