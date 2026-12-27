@@ -1,6 +1,12 @@
 // Binds aura_api.h to the running image (build 93847 only; plugin.cpp checks the image first).
 #include "aura_api.h"
 
+#include <D2RLPlugin/core_exports.h>
+#include <D2RLPlugin/reimplementation_exports.h>
+
+#define NOMINMAX
+#include <windows.h>
+
 namespace aura {
 
 Api api {};
@@ -11,12 +17,20 @@ template <typename Fn>
 void BindOne(Fn& slot, uint64_t exeBase, uint64_t rva) noexcept {
 	slot = reinterpret_cast<Fn>(exeBase + rva);
 }
+
+// The game reaches this through a loader thunk whose address differs between loader versions (#603), so take D2RCore's
+// public export instead.
+auto BindTickArg() noexcept -> bool {
+	const HMODULE core = GetModuleHandleA(D2RL::CoreExports::CoreDllName);
+	api.tickArg = core == nullptr ? nullptr : reinterpret_cast<decltype(api.tickArg)>(
+	    GetProcAddress(core, MAKEINTRESOURCEA(D2RL::Reimplementations::GenerateUnitCastIdInfo.ordinal)));
+	return api.tickArg != nullptr;
+}
 }  // namespace
 
-void Bind(uint64_t exeBase) noexcept {
+auto Bind(uint64_t exeBase) noexcept -> bool {
 	BindOne(api.scheduleAuraTick, exeBase, 0x43b2b0);
 	BindOne(api.removeEvents, exeBase, 0x48b890);
-	BindOne(api.tickArg, exeBase, 0x3e2b64c);
 	BindOne(api.unitGame, exeBase, 0x48ff00);
 	BindOne(api.rightSkill, exeBase, 0x34b400);
 	BindOne(api.skillEntryId, exeBase, 0x33e080);
@@ -35,6 +49,7 @@ void Bind(uint64_t exeBase) noexcept {
 	BindOne(api.unitRoom, exeBase, 0x34b440);
 	BindOne(api.roomIsTown, exeBase, 0x2f0750);
 	BindOne(api.unitDead, exeBase, 0x34c2c0);
+	return BindTickArg();
 }
 
 }  // namespace aura

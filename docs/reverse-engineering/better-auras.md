@@ -52,7 +52,7 @@ Code in `D2Game\src\Skills\Skills.cpp` and `SkilPal.cpp`.
 | `0x48ff00` | `(unit) -> game` | Reads unit `+0xd8` |
 | `0x34c2c0` | `(unit) -> nonzero dead` | Flag `+0x124` bit `0x10000`, or a player in mode 0 / 17 |
 | `0x34b440` / `0x2f0750` | `(unit) -> room` / `(room) -> nonzero town` | The town test `0x43b3e0` and `0x437460` use |
-| `0x3e2b64c`, `0x3e2b652` | | Import thunks (`jmp [rip+x]`); vanilla passes `0x3e2b64c(game)` as the tick's `a5` |
+| `0x3e2b64c`, `0x3e2b652` | | Loader thunks (`jmp [rip+x]`) on 1.3.1; 1.4.0 has the first at `0x3e2c02e` (#603), so never bind them. They are D2RCore's public `GenerateUnitCastId` (2004) and `SetUnitCastId` (2005); vanilla passes `GenerateUnitCastId(game)` as the tick's `a5` |
 | `0x2f5940`, `0x2f7920`, `0x2f4180` | | State list lookup `(unit, state)`, detach `(unit, list)`, free `(dataFlag, list)`: how vanilla removes an aura's list |
 | `0x2f7c00`, `0x2f5df0` | | Set / read a stat inside a list `(dataFlag, list, stat, value, layer)` / `(dataFlag, list, stat, layer)` |
 | `0x3354c0`, `0x3351b0` | | Set state `(unit, state, on)` / has state `(unit, state)` |
