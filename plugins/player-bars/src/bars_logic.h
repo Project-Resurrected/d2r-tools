@@ -162,17 +162,21 @@ constexpr float PotionHealPerRate = 322.0f / 256.0f;
 // The life or mana still to come from the potion running now. rate: the potion's stat, 0 when none runs.
 struct PotionPreview {
 	int32_t rate = 0;
-	int32_t startValue = 0;
+	int32_t lastValue = 0;
+	int32_t restored = 0;  // gains since the potion started; a hit or a cast in between does not add to what is left
 
 	auto Remaining(int32_t newRate, int32_t value) noexcept -> int32_t {
 		if (newRate != rate) {
 			rate = newRate;
-			startValue = value;
+			restored = 0;
+		} else if (value > lastValue) {
+			restored += value - lastValue;
 		}
+		lastValue = value;
 		if (rate <= 0) {
 			return 0;
 		}
-		const int32_t left = static_cast<int32_t>(static_cast<float>(rate) * PotionHealPerRate) - (value - startValue);
+		const int32_t left = static_cast<int32_t>(static_cast<float>(rate) * PotionHealPerRate) - restored;
 		return left > 0 ? left : 0;
 	}
 };
