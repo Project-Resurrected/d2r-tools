@@ -70,6 +70,8 @@ counts or damage splits. No killing blow is inferred from timing.
 
 ## Installation
 
+Needs D2RLoader 1.4.x. D2RLoader 1.3.1 and older cannot load this version.
+
 This build requires both the DLL and its matching HD death layout in the active mod.
 Back up any custom death layout before integrating. With the game closed:
 

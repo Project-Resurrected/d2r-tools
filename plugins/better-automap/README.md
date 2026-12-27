@@ -3,7 +3,7 @@
 A D2RLoader plugin that improves Diablo II: Resurrected's automap: choose which side the mini map sits on, open
 the full-screen map over the mini map with one key, and zoom the full-screen map with the mouse wheel.
 
-By Synpoo. Tested on D2R 3.3 with D2RLoader 1.3.1; other versions are attempted.
+By Synpoo. Needs D2RLoader 1.4.x. Tested on D2R 3.3 with D2RLoader 1.3.1 and an earlier version of the plugin; other game versions are attempted.
 
 ## Features
 
@@ -18,7 +18,7 @@ By Synpoo. Tested on D2R 3.3 with D2RLoader 1.3.1; other versions are attempted.
 ## Requirements
 
 - Diablo II: Resurrected 3.3 (Battle.net or Steam). Other versions are attempted, not tested.
-- D2RLoader (tested on 1.3.1), starting the game through `D2RLoader.exe`.
+- D2RLoader 1.4.x, starting the game through `D2RLoader.exe`. D2RLoader 1.3.1 and older cannot load this version.
 - Windows 10 or 11, 64-bit.
 
 ## Installation

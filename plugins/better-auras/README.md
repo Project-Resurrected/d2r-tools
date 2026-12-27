@@ -12,8 +12,10 @@ A D2RLoader plugin that gives a Diablo II: Resurrected mod Path of Exile-style a
 - **Decoupled from the skill bar**: a toggled aura stays on whatever skill is on the right button. Several auras can
   run at once.
 
-Tested on: D2R 3.3 (Battle.net or Steam; engine addresses from image `0x6ab3782c`), D2RLoader 1.3.1,
-PluginSDK 0.3.0.
+Needs D2RLoader 1.4.x (PluginSDK 0.4.0, plugin ABI 5). D2RLoader 1.3.1 and older cannot load this version.
+
+Tested on: D2R 3.3 (Battle.net or Steam; engine addresses from image `0x6ab3782c`), D2RLoader 1.3.1, with an earlier
+version of the plugin.
 
 ## Install
 

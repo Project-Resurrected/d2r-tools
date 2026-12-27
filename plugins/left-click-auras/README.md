@@ -22,7 +22,8 @@ change game data: a mod sets that column for the auras it wants on the left.
 ## Requirements
 
 - Diablo II: Resurrected 3.4 (Battle.net or Steam). Other versions are attempted.
-- D2RLoader (tested on 1.4.0-beta)
+- D2RLoader 1.4.x. D2RLoader 1.3.1 and older cannot load this version.
+- Tested in game on D2RLoader 1.4.0-beta, with an earlier version of the plugin
 
 For TCP/IP, use the same mod and plugin versions on the host and every client. The host runs the aura effect.
 

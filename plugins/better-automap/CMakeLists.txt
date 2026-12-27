@@ -1,4 +1,4 @@
-# Better Automap: D2RLoader plugin (D2R 3.3.0 build 93847, D2RLoader 1.3.1, PluginSDK 0.3.0).
+# Better Automap: D2RLoader plugin (D2R 3.3.0 build 93847, D2RLoader 1.4, PluginSDK 0.4.0).
 #
 # Built by GitHub Actions (.github/workflows/build.yml):
 #   cmake -S . -B build -A x64
