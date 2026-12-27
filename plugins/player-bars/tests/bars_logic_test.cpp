@@ -50,6 +50,14 @@ int main() {
 	assert(potion.Remaining(35, 200) == 0);  // healed more than the estimate
 	assert(potion.Remaining(51, 200) == 64);  // a new potion starts over
 	assert(potion.Remaining(0, 210) == 0);
+	// A loss while the potion runs changes nothing about what it still gives; only gains count against it.
+	assert(potion.Remaining(35, 60) == 44);
+	assert(potion.Remaining(35, 20) == 44);  // hit for 40
+	assert(potion.Remaining(35, 30) == 34);
+	assert(potion.Remaining(35, 25) == 34);
+	assert(potion.Remaining(35, 59) == 0);
+	assert(potion.Remaining(0, 59) == 0);
+	assert(potion.Remaining(35, 20) == 44);  // the next potion starts from the life it finds
 
 	assert(PanelForShift(0) == 0 && PanelForShift(1) == 1 && PanelForShift(2) == 2 && PanelForShift(3) == 0);
 

@@ -1,0 +1,1 @@
+- The lighter potion section no longer grows when you take a hit or cast while a potion is working.
