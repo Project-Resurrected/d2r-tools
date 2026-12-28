@@ -471,22 +471,37 @@ auto ModinfoSavePath(const char* json, char* out, size_t size) noexcept -> bool 
 	return true;
 }
 
+// The bytes of the UTF-8 character at `s`, or 0 for a broken one.
+static auto Utf8Length(const char* s) noexcept -> size_t {
+	const auto byte = [s](size_t i) noexcept { return static_cast<unsigned char>(s[i]); };
+	const size_t n = byte(0) < 0x80 ? 1 : byte(0) >= 0xC2 && byte(0) < 0xE0 ? 2 : (byte(0) & 0xF0) == 0xE0 ? 3 : byte(0) >= 0xF0 && byte(0) < 0xF5 ? 4 : 0;
+	for (size_t i = 1; i < n; ++i) {
+		if ((byte(i) & 0xC0) != 0x80) {
+			return 0;  // the end of the text too
+		}
+	}
+	const bool overlong = (byte(0) == 0xE0 && byte(1) < 0xA0) || (byte(0) == 0xF0 && byte(1) < 0x90);
+	const bool surrogate = byte(0) == 0xED && byte(1) >= 0xA0, past = byte(0) == 0xF4 && byte(1) >= 0x90;
+	return overlong || surrogate || past ? 0 : n;
+}
+
 auto ValidName(const char* name) noexcept -> bool {
 	if (name == nullptr) {
 		return false;
 	}
-	const size_t n = std::strlen(name);
-	if (n < 2 || n > 15) {
-		return false;
-	}
-	for (size_t i = 0; i < n; ++i) {
-		const char c = name[i];
-		const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
-		if (!ok) {
+	size_t bytes = 0, characters = 0;
+	for (; name[bytes] != '\0'; ++characters) {
+		const size_t n = Utf8Length(name + bytes);
+		const auto c = static_cast<unsigned char>(name[bytes]);
+		if (n == 0 || c <= ' ' || c == 0x7F || std::strchr("<>:\"/\\|?*.", name[bytes]) != nullptr) {
+			return false;
+		}
+		bytes += n;
+		if (bytes >= static_cast<size_t>(MaxName)) {
 			return false;
 		}
 	}
-	return true;
+	return characters >= 2;
 }
 
 auto ReconciledName(Reconciled r) noexcept -> const char* {

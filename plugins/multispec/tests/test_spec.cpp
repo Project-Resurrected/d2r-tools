@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
+#include <string>
 
 namespace {
 
@@ -214,7 +215,11 @@ void TestConfigAndModinfo() {
 	      std::strcmp(sp, "MyMod-s2/") == 0);
 	CHECK(ms::ModinfoSavePath("{\"name\": \"MyMod\"}", sp, sizeof(sp)) && sp[0] == '\0');
 	CHECK(ms::ValidName("Lyra") && ms::ValidName("A_b-c") && !ms::ValidName("a") && !ms::ValidName("..\\x") &&
-	      !ms::ValidName("ThisNameIsTooLong"));
+	      !ms::ValidName("a.b") && !ms::ValidName("a b") && !ms::ValidName("\xC3\xB6"));
+	// Accents, Cyrillic, Korean; a name of 60 bytes is the longest, and broken UTF-8 is refused
+	CHECK(ms::ValidName("Bj\xC3\xB6rn") && ms::ValidName("\xD0\x92\xD0\xB0\xD0\xBD\xD1\x8F") &&
+	      ms::ValidName("\xED\x95\x9C\xEA\xB8\x80") && ms::ValidName(std::string(60, 'a').c_str()) &&
+	      !ms::ValidName(std::string(61, 'a').c_str()) && !ms::ValidName("Bj\xC3") && !ms::ValidName("a\xED\xA0\x80"));
 }
 
 void TestReconcile() {

@@ -26,13 +26,13 @@ auto Readable(const void* p, size_t size) noexcept -> bool {
 	return size <= sizeof(buf) && SafeRead(p, buf, size);
 }
 
-// A NUL-terminated name of at most 15 characters at `p`.
+// A NUL-terminated name at `p`.
 auto ReadName(const void* p, char* out) noexcept -> bool {
-	char raw[16] = {};
+	char raw[MaxName] = {};
 	if (!SafeRead(p, raw, sizeof(raw))) {
 		return false;
 	}
-	raw[15] = '\0';
+	raw[MaxName - 1] = '\0';
 	std::snprintf(out, MaxName, "%s", raw);
 	return ValidName(out);
 }
