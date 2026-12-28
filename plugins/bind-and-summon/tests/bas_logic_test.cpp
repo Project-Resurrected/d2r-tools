@@ -49,7 +49,16 @@ int main() {
 	const uint8_t huge[] = {'B', 'A', 'S', '1', 0xFF, 0xFF, 0xFF, 0x7F};
 	assert(DecodePets(huge, sizeof(huge), back) == -1);
 	assert(SafeName("Synpoo") && SafeName("a-b_c") && !SafeName("x") && !SafeName("..\\evil") && !SafeName("a/b") &&
-	       !SafeName("abcdefghijklmnop"));
+	       !SafeName("a.b") && !SafeName("a b") && !SafeName("\xC3\xB6"));
+	// Bjorn and Zoe with accents, Cyrillic and Korean; D2R allows 15 characters of up to 4 bytes
+	assert(SafeName("Bj\xC3\xB6rn") && SafeName("Zo\xC3\xAB") && SafeName("\xD0\x92\xD0\xB0\xD0\xBD\xD1\x8F") &&
+	       SafeName("\xED\x95\x9C\xEA\xB8\x80"));
+	char longest[62] {};
+	std::memset(longest, 'a', 60);
+	assert(SafeName(longest));
+	longest[60] = 'a';
+	assert(!SafeName(longest));
+	assert(!SafeName("Bj\xC3") && !SafeName("Bj\xB6rn") && !SafeName("a\xC0\xAF") && !SafeName("a\xED\xA0\x80"));  // broken UTF-8
 	assert(RestoreFor(31) == Restore::Skeleton && RestoreFor(56) == Restore::OwnDo && RestoreFor(119) == Restore::OwnDo &&
 	       RestoreFor(158) == Restore::Demon && RestoreFor(57) == Restore::None && RestoreFor(58) == Restore::None);
 	char savepath[32];

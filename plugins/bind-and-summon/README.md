@@ -23,7 +23,7 @@ summon function) are not kept either.
 
 Kept pets are written once when you leave, to `<character>.pets` next to `<character>.d2s` in your save folder (a
 character with no save there, such as a TCP/IP guest, uses `<game>\d2rloader\config\bind-and-summon\<character>.pets`).
-The file is deleted when they come back. A damaged file is ignored.
+The file is deleted when they come back. A damaged file is set aside as `<character>.pets.bad`.
 
 ## Requirements
 

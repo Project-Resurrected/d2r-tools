@@ -34,3 +34,8 @@ add_executable(bas_logic_test tests/bas_logic_test.cpp)
 target_compile_features(bas_logic_test PRIVATE cxx_std_20)
 target_include_directories(bas_logic_test PRIVATE src)
 add_test(NAME bas_logic_test COMMAND bas_logic_test)
+add_executable(bas_persist_test tests/persist_test.cpp src/log.cpp)  # includes src/persist.cpp
+target_compile_features(bas_persist_test PRIVATE cxx_std_20)
+target_include_directories(bas_persist_test PRIVATE src)
+target_link_libraries(bas_persist_test PRIVATE D2RLPlugin::D2RLPlugin shell32 ole32)
+add_test(NAME bas_persist_test COMMAND bas_persist_test)

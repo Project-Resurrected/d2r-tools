@@ -101,7 +101,7 @@ constexpr int UnitId = 0x08;
 constexpr int UnitPath = 0x38, PathX = 0x02, PathY = 0x06;   // a player's dynamic path: uint16 x, y
 constexpr int PathTargetX = 0x10, PathTargetY = 0x12;           // its target point (0x341cc0, 0x341cd0)
 constexpr int UnitType = 0x00, UnitClass = 0x04, UnitData = 0x10, UnitSkills = 0x100, UnitMonsterGroup = 0xc0;
-constexpr int PlayerName = 0x00, PlayerPets = 0x98;         // player data: char[16] name, pet table
+constexpr int PlayerName = 0x00, PlayerPets = 0x98;         // player data: char[0x40] name, pet table
 constexpr int SkillsFirst = 0x00, SkillNext = 0x08, SkillRecord = 0x00;  // skill list, skill node, node -> record
 constexpr int RecId = 0x00, RecClass = 0x2c, RecStart = 0x4c, RecDo = 0x4e, RecSummon = 0x110, RecPetType = 0x112,
               RecPetMax = 0x114;
@@ -284,9 +284,9 @@ auto PetPath(const char* name, const wchar_t* suffix, wchar_t* out) noexcept -> 
 	if (g_petDir[0] == L'\0' || !bas::SafeName(name)) {
 		return false;
 	}
-	wchar_t wide[16] {};
-	for (size_t i = 0; i < 15 && name[i] != '\0'; ++i) {
-		wide[i] = static_cast<wchar_t>(name[i]);
+	wchar_t wide[bas::NameBytes] {};
+	if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name, -1, wide, static_cast<int>(bas::NameBytes)) == 0) {
+		return false;
 	}
 	wchar_t d2s[MAX_PATH];
 	if (g_saveDir[0] != L'\0' && std::swprintf(d2s, MAX_PATH, L"%ls\\%ls.d2s", g_saveDir, wide) > 0 &&
@@ -296,18 +296,19 @@ auto PetPath(const char* name, const wchar_t* suffix, wchar_t* out) noexcept -> 
 	return std::swprintf(out, MAX_PATH, L"%ls%ls%ls", g_petDir, wide, suffix) > 0;
 }
 
-// Replaces the character's file (atomic: a temporary file moved over it).
-void WritePets(const char* name, const SavedPet* pets, int n) noexcept {
+// Replaces the character's file (atomic: a temporary file moved over it). False when nothing was kept.
+auto WritePets(const char* name, const SavedPet* pets, int n) noexcept -> bool {
 	wchar_t path[MAX_PATH], temp[MAX_PATH];
 	if (!PetPath(name, L".pets", path) || !PetPath(name, L".pets.tmp", temp)) {
-		return;
+		plog::Warn("no pets file for the name \"%s\"; the summons are not kept", name);
+		return false;
 	}
 	uint8_t data[bas::MaxFileSize];
 	const DWORD size = static_cast<DWORD>(bas::EncodePets(pets, n, data));
 	HANDLE file = CreateFileW(temp, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
 	if (file == INVALID_HANDLE_VALUE) {
 		FileError("writing the pets file", name);
-		return;
+		return false;
 	}
 	DWORD written = 0;
 	const bool ok = WriteFile(file, data, size, &written, nullptr) && written == size && FlushFileBuffers(file);
@@ -315,10 +316,13 @@ void WritePets(const char* name, const SavedPet* pets, int n) noexcept {
 	if (!ok || !MoveFileExW(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
 		FileError("writing the pets file", name);
 		DeleteFileW(temp);
+		return false;
 	}
+	return true;
 }
 
-// Reads and deletes the character's file: its pets, or 0 for none, a missing file or one that is not ours.
+// Reads and deletes the character's file: its pets, or 0 for none or a missing file. A file that cannot be read now stays for
+// the next try, and one that is not ours or damaged is set aside as <name>.pets.bad: it may be all that is left of the pets.
 auto TakePets(const char* name, SavedPet* out) noexcept -> int {
 	wchar_t path[MAX_PATH];
 	if (!PetPath(name, L".pets", path)) {
@@ -334,13 +338,24 @@ auto TakePets(const char* name, SavedPet* out) noexcept -> int {
 	uint8_t data[bas::MaxFileSize + 1];
 	DWORD size = 0;
 	const bool read = ReadFile(file, data, sizeof(data), &size, nullptr) != FALSE;
+	if (!read) {
+		FileError("reading the pets file", name);
+	}
 	CloseHandle(file);
-	DeleteFileW(path);  // brought back once; the next leave writes it again
-	const int n = read ? bas::DecodePets(data, size, out) : -1;
-	if (n < 0) {
-		plog::Warn("pets file for %s is damaged; ignored", name);
+	if (!read) {
 		return 0;
 	}
+	const int n = bas::DecodePets(data, size, out);
+	if (n < 0) {
+		wchar_t bad[MAX_PATH];
+		if (PetPath(name, L".pets.bad", bad) && MoveFileExW(path, bad, MOVEFILE_REPLACE_EXISTING)) {
+			plog::Warn("pets file for %s is damaged; set aside as %s.pets.bad", name, name);
+		} else {
+			FileError("setting aside the damaged pets file", name);
+		}
+		return 0;
+	}
+	DeleteFileW(path);  // brought back once; the next leave writes it again
 	return n;
 }
 
@@ -359,8 +374,8 @@ auto PlayerData(void* player) noexcept -> uint8_t* {
 }
 
 void CopyName(const uint8_t* data, char* out) noexcept {
-	std::memcpy(out, data + PlayerName, 16);
-	out[15] = '\0';
+	std::memcpy(out, data + PlayerName, bas::NameBytes);
+	out[bas::NameBytes - 1] = '\0';
 }
 
 // The record layout is checked once, on Raise Skeleton (start 15, do 31, a skeleton pet type, charclass Necromancer).
@@ -474,9 +489,11 @@ void Keep(void* game, void* player) noexcept {
 		// that sees pets writes; the file is deleted when they come back.
 		return;
 	}
-	char name[16];
+	char name[bas::NameBytes];
 	CopyName(PlayerData(player), name);
-	WritePets(name, pets, n);
+	if (!WritePets(name, pets, n)) {
+		return;
+	}
 	g_kept += static_cast<uint32_t>(n);
 	char line[200];
 	std::snprintf(line, sizeof(line), "kept %d for %s (first: monster %d, skill %d, level %d)", n, name, pets[0].monster,
@@ -596,11 +613,15 @@ auto OwnDo(void* game, void* player, int32_t skill, int32_t level, int32_t x, in
 		*reinterpret_cast<uint16_t*>(path + PathTargetY) = static_cast<uint16_t>(y);
 	}
 	g_override = {GetCurrentThreadId(), player, x, y};
-	const bool ok = fn(game, player, skill, level) != 0;
-	g_override = {};
-	if (path != nullptr) {
-		*reinterpret_cast<uint16_t*>(path + PathTargetX) = aim[0];
-		*reinterpret_cast<uint16_t*>(path + PathTargetY) = aim[1];
+	bool ok = false;
+	__try {
+		ok = fn(game, player, skill, level) != 0;
+	} __finally {  // also on a fault, which GuardedBringBack catches
+		g_override = {};
+		if (path != nullptr) {
+			*reinterpret_cast<uint16_t*>(path + PathTargetX) = aim[0];
+			*reinterpret_cast<uint16_t*>(path + PathTargetY) = aim[1];
+		}
 	}
 	return ok;
 }
@@ -638,18 +659,30 @@ auto PetsOfType(void* player, uint32_t dataFlag, int petType) noexcept -> int {
 	return n;
 }
 
-void BringBack(void* game, void* player, int32_t x, int32_t y) noexcept {
-	if (PlayerData(player) == nullptr) {
-		return;
+// Whether the player has as many pets of `rec`'s pet type as the file kept: by pet type, as skills that share one (Clay,
+// Blood, Fire Golem) stack
+auto AllBack(void* player, uint32_t dataFlag, const SavedPet* pets, int n, const uint8_t* rec) noexcept -> bool {
+	const int petType = static_cast<int8_t>(At8(rec, RecPetType));
+	int kept = 0;
+	for (int k = 0; k < n; ++k) {
+		const uint8_t* other = pets[k].demon ? nullptr : g_engine.skillRecord(dataFlag, pets[k].skill);
+		kept += other != nullptr && static_cast<int8_t>(At8(other, RecPetType)) == petType ? 1 : 0;
 	}
-	char name[16];
+	return PetsOfType(player, dataFlag, petType) >= kept;
+}
+
+void BringBack(void* game, void* player, int32_t x, int32_t y) noexcept {
+	if (PlayerData(player) == nullptr || !LayoutOk(At8(game, GameDataFlag))) {
+		return;  // before the file is taken: it stays
+	}
+	char name[bas::NameBytes];
 	CopyName(PlayerData(player), name);
 	SavedPet pets[MaxPets];
 	const int n = TakePets(name, pets);
-	if (n == 0 || !LayoutOk(At8(game, GameDataFlag))) {
+	if (n == 0) {
 		return;
 	}
-	int summons = 0, demons = 0, failed = 0;
+	int summons = 0, demons = 0, failed = 0, strangers = 0;
 	int32_t saved[MaxPets], present[MaxPets];
 	size_t savedIndex[MaxPets], savedCount = 0;
 	for (int i = 0; i < n; ++i) {
@@ -660,27 +693,24 @@ void BringBack(void* game, void* player, int32_t x, int32_t y) noexcept {
 		}
 		void* skill = OwnerSkillById(player, pets[i].skill);
 		const int32_t now = skill != nullptr ? g_engine.skillLevel(player, skill, 1, 0) : 0;
-		const int32_t level = now > 0 ? now : pets[i].level;
+		if (now <= 0) {
+			++strangers;  // a new character with an old one's name, or the skill is gone
+			continue;
+		}
 		const uint8_t* rec = g_engine.skillRecord(At8(game, GameDataFlag), pets[i].skill);
 		const bas::Restore how = rec != nullptr ? bas::RestoreFor(At<int16_t>(rec, RecDo)) : bas::Restore::None;
-		bool ok = false;
-		if (how == bas::Restore::Skeleton && g_skeletonsOn) {
+		// Only up to the number kept: one cast can summon several (Raven), and when the file is read late, on a pet warp, the
+		// player may have summoned new ones already.
+		bool ok = RestoreOn(how) && AllBack(player, At8(game, GameDataFlag), pets, n, rec);
+		if (!ok && how == bas::Restore::Skeleton && g_skeletonsOn) {
 			// The same monster with the same components: a skeleton keeps its gear, a Skeletal Mage its element
-			void* pet = SummonPet(game, player, pets[i].skill, level, pets[i].monster, true, x, y);
+			void* pet = SummonPet(game, player, pets[i].skill, now, pets[i].monster, true, x, y);
 			if (uint8_t* md = pet != nullptr ? At<uint8_t*>(pet, UnitData) : nullptr; md != nullptr) {
 				std::memcpy(md + MonsterLook, pets[i].look, sizeof(pets[i].look));
 			}
 			ok = pet != nullptr;
-		} else if (how == bas::Restore::OwnDo && g_ownDoOn) {
-			// One cast can summon several (Raven): cast again only while fewer pets of this pet type are back than were kept.
-			// Count kept pets by pet type, as PetsOfType does: skills that share one (Clay, Blood, Fire Golem) stack.
-			const int petType = static_cast<int8_t>(At8(rec, RecPetType));
-			int kept = 0;
-			for (int k = 0; k < n; ++k) {
-				const uint8_t* other = pets[k].demon ? nullptr : g_engine.skillRecord(At8(game, GameDataFlag), pets[k].skill);
-				kept += other != nullptr && static_cast<int8_t>(At8(other, RecPetType)) == petType ? 1 : 0;
-			}
-			ok = PetsOfType(player, At8(game, GameDataFlag), petType) >= kept || OwnDo(game, player, pets[i].skill, level, x, y);
+		} else if (!ok && how == bas::Restore::OwnDo && g_ownDoOn) {
+			ok = OwnDo(game, player, pets[i].skill, now, x, y);
 		}
 		++(ok ? summons : failed);
 	}
@@ -692,7 +722,9 @@ void BringBack(void* game, void* player, int32_t x, int32_t y) noexcept {
 			const SavedPet& p = pets[savedIndex[spawn[k]]];
 			void* skill = OwnerSkillById(player, p.skill);
 			const int32_t level = skill != nullptr ? g_engine.skillLevel(player, skill, 1, 0) : 0;
-			if (BindDemon(game, player, p.skill, level > 0 ? level : p.level, p.monster, x, y)) {
+			if (level <= 0) {
+				++strangers;
+			} else if (BindDemon(game, player, p.skill, level, p.monster, x, y)) {
 				++demons;
 			} else {
 				++failed;
@@ -703,7 +735,8 @@ void BringBack(void* game, void* player, int32_t x, int32_t y) noexcept {
 	g_demonsRestored += static_cast<uint32_t>(demons);
 	g_failed += static_cast<uint32_t>(failed);
 	char line[200];
-	std::snprintf(line, sizeof(line), "brought back %d summons and %d bound demons for %s (%d failed)", summons, demons, name, failed);
+	std::snprintf(line, sizeof(line), "brought back %d summons and %d bound demons for %s (%d failed, %d without their skill)", summons, demons,
+	              name, failed, strangers);
 	SetLast(line);
 }
 
@@ -725,7 +758,6 @@ void GuardedBringBack(void* game, void* player, int32_t x, int32_t y) noexcept {
 	__try {
 		BringBack(game, player, x, y);
 	} __except (EXCEPTION_EXECUTE_HANDLER) {
-		g_override = {};
 		Fault("bring back");
 	}
 }
