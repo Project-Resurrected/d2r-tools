@@ -1,0 +1,2 @@
+- Characters with accented, Cyrillic, Korean and other letters in their name keep their summons too.
+- A new character with an old one's name no longer gets the old one's summons: a pet comes back only while you have its skill.

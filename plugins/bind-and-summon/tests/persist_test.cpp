@@ -39,8 +39,8 @@ void Clean() {
 
 constexpr int SkeletonType = 3;
 alignas(8) uint8_t g_game[0x200], g_player[0x200], g_playerData[0x100], g_path[0x40], g_table[8], g_entries[8 * PetEntrySize],
-    g_tables[0x1300], g_skeleton[0x200], g_valkyrie[0x200], g_pet[0x200], g_petData[0x40], g_nodes[16][0x20];
-int g_petCount = 0, g_summoned = 0;
+    g_tables[0x1300], g_skeleton[0x200], g_valkyrie[0x200], g_pet[0x200], g_petData[0x40], g_nodes[16][0x20], g_skillList[8], g_skillNodes[2][0x40];
+int g_petCount = 0, g_summoned = 0, g_level = 20;
 
 template <class T> void Put(uint8_t* base, int offset, T value) { std::memcpy(base + offset, &value, sizeof(value)); }
 
@@ -70,7 +70,15 @@ void NewPlayer() {
 	Put(g_skeleton, RecDo, int16_t{DoRaiseSkeleton});
 	Put(g_skeleton, RecPetType, int8_t{SkeletonType});
 	Put(g_skeleton, RecClass, int8_t{2});
+	Put(g_valkyrie, RecId, int16_t{32});
 	Put(g_valkyrie, RecDo, int16_t{16});
+	Put(g_player, UnitSkills, &g_skillList[0]);
+	Put(g_skillList, SkillsFirst, &g_skillNodes[0][0]);
+	Put(g_skillNodes[0], SkillRecord, &g_skeleton[0]);
+	Put(g_skillNodes[0], SkillNext, &g_skillNodes[1][0]);
+	Put(g_skillNodes[1], SkillRecord, &g_valkyrie[0]);
+	g_level = 20;
+	g_engine.skillLevel = [](void*, void*, int32_t, int32_t) noexcept -> int32_t { return g_level; };
 	Put(g_pet, UnitData, &g_petData[0]);
 	g_doFunctions[16] = reinterpret_cast<uintptr_t>(&Faulting);
 	g_doTableAt = reinterpret_cast<const uint8_t*>(g_doFunctions);
@@ -139,6 +147,29 @@ void WayBack() {
 	Check(g_summoned == 0 && Exists(L".pets"), "with an unknown skill table nothing comes back, and the file stays");
 }
 
+void OnlyTheirOwner() {
+	Clean();
+	NewPlayer();
+	WritePets("Hero", Skeletons, 2);
+	g_level = 0;  // the skill is listed, without a point in it
+	BringBack(g_game, g_player, 10, 20);
+	Check(g_summoned == 0 && !Exists(L".pets"), "without a level in the skill nothing comes back");
+
+	NewPlayer();
+	WritePets("Hero", Skeletons, 2);
+	Put(g_skillList, SkillsFirst, static_cast<uint8_t*>(nullptr));  // a new character of another class
+	BringBack(g_game, g_player, 10, 20);
+	Check(g_summoned == 0 && !Exists(L".pets"), "nor for a character without the skill");
+}
+
+void Names() {
+	const std::wstring path = std::wstring(g_petDir) + L"Bj\u00F6rn.pets";
+	SavedPet back[MaxPets];
+	Check(WritePets("Bj\xC3\xB6rn", Skeletons, 2) && GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES &&
+	          TakePets("Bj\xC3\xB6rn", back) == 2, "a name with an accent has its own file");
+	Check(!WritePets("..\\evil", Skeletons, 2), "a name that is no file name keeps nothing, and says so");
+}
+
 void FaultInSkill() {
 	Clean();
 	NewPlayer();
@@ -160,6 +191,8 @@ int main() {
 	CreateDirectoryW(g_petDir, nullptr);
 	Files();
 	WayBack();
+	OnlyTheirOwner();
+	Names();
 	FaultInSkill();
 	Clean();
 	RemoveDirectoryW(g_petDir);

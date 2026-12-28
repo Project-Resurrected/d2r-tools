@@ -155,16 +155,39 @@ inline auto DecodePets(const uint8_t* data, size_t size, SavedPet* out) noexcept
 	return static_cast<int>(count);
 }
 
-// A character name usable as a file name: letters, digits, '-' and '_', 2 to 15 characters.
+// A name in the player data (0x40 bytes there): D2R's own check (0x5ff7a0) refuses more than 60.
+inline constexpr size_t NameBytes = 61;
+
+// The bytes of the UTF-8 character at `s`, or 0 for a broken one.
+inline auto Utf8Length(const char* s) noexcept -> size_t {
+	const auto byte = [s](size_t i) noexcept { return static_cast<unsigned char>(s[i]); };
+	const size_t n = byte(0) < 0x80 ? 1 : byte(0) >= 0xC2 && byte(0) < 0xE0 ? 2 : (byte(0) & 0xF0) == 0xE0 ? 3 : byte(0) >= 0xF0 && byte(0) < 0xF5 ? 4 : 0;
+	for (size_t i = 1; i < n; ++i) {
+		if ((byte(i) & 0xC0) != 0x80) {
+			return 0;  // the end of the text too
+		}
+	}
+	const bool overlong = (byte(0) == 0xE0 && byte(1) < 0xA0) || (byte(0) == 0xF0 && byte(1) < 0x90);
+	const bool surrogate = byte(0) == 0xED && byte(1) >= 0xA0, past = byte(0) == 0xF4 && byte(1) >= 0x90;
+	return overlong || surrogate || past ? 0 : n;
+}
+
+// True for a character name we may use as a file name: UTF-8 of 2 or more characters (D2R allows accents, Cyrillic,
+// Korean and more), with nothing that Windows keeps out of file names.
 inline auto SafeName(const char* name) noexcept -> bool {
-	size_t n = 0;
-	for (; name[n] != '\0'; ++n) {
-		const char c = name[n];
-		if (n == 15 || !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_')) {
+	size_t bytes = 0, characters = 0;
+	for (; name[bytes] != '\0'; ++characters) {
+		const size_t n = Utf8Length(name + bytes);
+		const auto c = static_cast<unsigned char>(name[bytes]);
+		if (n == 0 || c <= ' ' || c == 0x7F || std::strchr("<>:\"/\\|?*.", name[bytes]) != nullptr) {
+			return false;
+		}
+		bytes += n;
+		if (bytes >= NameBytes) {
 			return false;
 		}
 	}
-	return n >= 2;
+	return characters >= 2;
 }
 
 // The "savepath" value of a modinfo.json text, unescaped ("" when absent; false when `out` is too small). A mod's
