@@ -1,0 +1,1 @@
+- Specs work for characters with accented, Cyrillic, Korean and other letters in their name.

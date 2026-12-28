@@ -10,7 +10,7 @@ namespace ms {
 
 inline constexpr int MaxSkills = 128;  // class skills; retail has 30, extended saves more
 inline constexpr int MaxSpecs = 99;  // a soft cap: the "spec N" command and the panel's slot take two digits
-inline constexpr int MaxName = 32;
+inline constexpr int MaxName = 61;  // D2R's own check (0x5ff7a0) refuses a name of more than 60 bytes
 inline constexpr int FileVersion = 2;  // 2 added "sel" to spec lines; version 1 files still load
 inline constexpr size_t MaxFileBytes = 65536;  // fits MaxSpecs specs of MaxSkills three-digit levels
 
@@ -74,7 +74,8 @@ auto ConfigSpecCount(const char* toml, int32_t fallback) noexcept -> int32_t;
 // "savepath" value from a modinfo.json text ("" when absent). False only when `out` is too small.
 auto ModinfoSavePath(const char* json, char* out, size_t size) noexcept -> bool;
 
-// A character name safe as a file name: letters, digits, '-' and '_' (D2R's name rules), 2-15 characters.
+// A character name safe as a file name: UTF-8 of 2 or more characters (D2R allows accents, Cyrillic, Korean and more),
+// with nothing that Windows keeps out of file names.
 auto ValidName(const char* name) noexcept -> bool;
 
 enum class Reconciled {
